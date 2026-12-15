@@ -1,14 +1,15 @@
 [project]
 name = "xlsxreport"
+version = "0.1.1"
 description = "Automated generation of formatted excel reports from MS results"
 readme = "README.md"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 authors = [
     { name = "David M. Hollenstein", email = "hollenstein.david@gmail.com" },
 ]
 classifiers = [
     "Development Status :: 3 - Alpha",
-    "License :: OSI Approved :: Apache Software License",
     "Programming Language :: Python",
     "Topic :: Scientific/Engineering :: Bio-Informatics",
 ]
@@ -23,17 +24,10 @@ dependencies = [
     "pyyaml >= 6.0.1",
     "xlsxwriter >= 3.1.2",
 ]
-dynamic = ["version"]
 
 [build-system]
-requires = ["setuptools>=61.0.0", "wheel"]
-build-backend = "setuptools.build_meta"
-
-[tool.setuptools.package-data]
-xlsxreport = ["default_templates/*.yaml"]
-
-[tool.setuptools.dynamic]
-version = { attr = "xlsxreport.__version__" }
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
 
 [project.scripts]
 xlsxreport = "xlsxreport.scripts.cli:cli"

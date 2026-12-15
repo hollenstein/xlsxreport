@@ -16,6 +16,8 @@ Exposes the following functions and classes:
         `CompiledSection`s to an Excel file by using the `xlsxwriter` package.
 """
 
+from importlib.metadata import PackageNotFoundError, version
+
 from xlsxreport.appdir import get_template_path
 from xlsxreport.builder import ReportBuilder
 from xlsxreport.compiler import prepare_compiled_sections
@@ -32,4 +34,8 @@ __all__ = [
 
 __author__ = "David M. Hollenstein"
 __license__ = "Apache 2.0"
-__version__ = "0.1.1"
+
+try:
+    __version__ = version("xlsxreport")
+except PackageNotFoundError:
+    __version__ = "0+unknown"
