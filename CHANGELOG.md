@@ -2,12 +2,23 @@
 
 ## [Unreleased]
 
+### Added
+- The package now ships a `py.typed` marker, so type checkers use its type hints.
+
 ### Changed
 - XlsxReport now requires Python 3.12 or higher.
+- Raised the minimum dependency versions to numpy 1.26.0, pandas 2.1.1 and pyyaml 6.0.1, the first releases that install on Python 3.12.
+- `xlsxreport.__version__` is now read from the installed package metadata.
+
+### Fixes
+- Importing XlsxReport no longer raises a `SyntaxWarning` about an invalid escape sequence.
 
 ### Internal
 - Manage the project with uv, with pinned dev tools in a dependency group and a committed lock file.
+- Build the package with uv_build and move it to a `src/` layout.
 - Replaced nox and the pytest workflow with a CI workflow that runs ruff, pyrefly and pytest on Linux, Windows and macOS.
+- Formatted and linted the code with ruff and fixed the type errors reported by pyrefly.
+- Split the tests into unit and integration tests, and made two tests independent of the xlsxwriter version.
 
 ## [0.1.1] - 2024-09-21
 
