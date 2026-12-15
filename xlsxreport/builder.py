@@ -5,6 +5,7 @@ from typing import Protocol
 
 import pandas as pd
 import xlsxwriter  # type: ignore
+import xlsxwriter.worksheet  # type: ignore
 
 from xlsxreport.compiler import prepare_compiled_sections
 from xlsxreport.template import TableTemplate
@@ -31,7 +32,9 @@ class TabInfo:
 class AbstractTabWriter(Protocol):
     """Abstract class for writing content to a tab of an Excel file."""
 
-    def write(self, workbook: xlsxwriter.Workbook, worksheet: xlsxwriter.Worksheet): ...
+    def write(
+        self, workbook: xlsxwriter.Workbook, worksheet: xlsxwriter.worksheet.Worksheet
+    ): ...
 
 
 class AbstractTocWriter(Protocol):
@@ -41,7 +44,9 @@ class AbstractTocWriter(Protocol):
         self, tab_descriptions: dict[str, AbstractTabInfo]
     ) -> None: ...
 
-    def write(self, workbook: xlsxwriter.Workbook, worksheet: xlsxwriter.Worksheet): ...
+    def write(
+        self, workbook: xlsxwriter.Workbook, worksheet: xlsxwriter.worksheet.Worksheet
+    ): ...
 
 
 class ReportBuilder:
@@ -98,20 +103,20 @@ class ReportBuilder:
             raise ValueError("Report has already been built")
 
         self.workbook = xlsxwriter.Workbook(self.filepath)
+        worksheets = {}
         for tab_name in self._tab_names:
             worksheet = self.workbook.add_worksheet(tab_name)
             tab_info = self._tab_descriptions[tab_name]
             if tab_info.tab_color is not None:
                 worksheet.set_tab_color(tab_info.tab_color)
+            worksheets[tab_name] = worksheet
 
         for tab_name, toc_writer in self._toc_writers.items():
-            worksheet = self.workbook.get_worksheet_by_name(tab_name)
             toc_writer.set_tab_descriptions(self._tab_descriptions)
-            toc_writer.write(self.workbook, worksheet)
+            toc_writer.write(self.workbook, worksheets[tab_name])
 
         for tab_name, tab_writer in self._tab_writers.items():
-            worksheet = self.workbook.get_worksheet_by_name(tab_name)
-            tab_writer.write(self.workbook, worksheet)
+            tab_writer.write(self.workbook, worksheets[tab_name])
 
         self._report_built = True
 
@@ -320,14 +325,14 @@ class ReportTableWriter:
     def write(
         self,
         workbook: xlsxwriter.Workbook,
-        worksheet: xlsxwriter.Worksheet,
+        worksheet: xlsxwriter.worksheet.Worksheet,
     ) -> None:
         """Write the formatted table to the Excel file.
 
         Args:
             workbook: The xlsxwriter.Workbook instance that represents the Excel file.
-            worksheet: The xlsxwriter.Worksheet instance that represents the tab where
-                the table will be written.
+            worksheet: The xlsxwriter.worksheet.Worksheet instance that represents
+                the tab where the table will be written.
         """
         compiled_sections = prepare_compiled_sections(self._table_template, self._table)
         SectionWriter(workbook).write_sections(
@@ -354,14 +359,14 @@ class TocWriter:
     def write(
         self,
         workbook: xlsxwriter.Workbook,
-        worksheet: xlsxwriter.Worksheet,
+        worksheet: xlsxwriter.worksheet.Worksheet,
     ) -> None:
         """Write the table of contents (TOC) to the Excel file.
 
         Args:
             workbook: The xlsxwriter.Workbook instance that represents the Excel file.
-            worksheet: The xlsxwriter.Worksheet instance that represents the tab where
-                the table of content will be written.
+            worksheet: The xlsxwriter.worksheet.Worksheet instance that represents
+                the tab where the table of content will be written.
         """
         name_column_width = 250
         description_column_width = 650
@@ -373,7 +378,7 @@ class TocWriter:
 
 def _write_toc(
     workbook: xlsxwriter.Workbook,
-    worksheet: xlsxwriter.Worksheet,
+    worksheet: xlsxwriter.worksheet.Worksheet,
     tab_descriptions: dict[str, AbstractTabInfo],
     first_row: int = 0,
 ) -> None:

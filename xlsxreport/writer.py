@@ -107,7 +107,7 @@ class SectionWriter:
                 header_row,
                 start_column,
                 last_value_row,
-                last_col=next_column - 1,
+                next_column - 1,
             )
 
     def _write_section(

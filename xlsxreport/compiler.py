@@ -6,7 +6,7 @@ import re
 from collections.abc import Iterable, Mapping, MutableMapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Protocol, cast
 
 import numpy as np
 import pandas as pd
@@ -462,10 +462,10 @@ def eval_data_with_log2_transformation(
         apply_log_transform = False
 
     if apply_log_transform:
-        if not data.select_dtypes(exclude=["number"]).columns.empty:
+        if not data.select_dtypes(exclude="number").columns.empty:
             raise ValueError("Cannot log2 transform non-numeric columns.")
         data = data.mask(data <= 0, np.nan)
-        data = np.log2(data)  # type: ignore
+        data = cast(pd.DataFrame, np.log2(data))
 
     nan_values = data.isna()
     data = data.astype("object")
