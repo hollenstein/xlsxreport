@@ -7,18 +7,16 @@ file, and saving the template to a YAML file.
 """
 
 from __future__ import annotations
-from typing import Optional
 
 import yaml
 
+from xlsxreport.template.formats import TableTemplateFormats
+from xlsxreport.template.sections import TableTemplateSections
+from xlsxreport.template.settings import TableTemplateSettings
 from xlsxreport.validate import (
     validate_document_entry_types,
     validate_template_file_integrity,
 )
-from xlsxreport.template.sections import TableTemplateSections
-from xlsxreport.template.settings import TableTemplateSettings
-from xlsxreport.template.formats import TableTemplateFormats
-from xlsxreport.template._repr import dict_to_string
 
 
 class TableTemplate:
@@ -47,10 +45,10 @@ class TableTemplate:
 
     def __init__(
         self,
-        sections: Optional[dict] = None,
-        formats: Optional[dict] = None,
-        conditional_formats: Optional[dict] = None,
-        settings: Optional[dict] = None,
+        sections: dict | None = None,
+        formats: dict | None = None,
+        conditional_formats: dict | None = None,
+        settings: dict | None = None,
     ):
         """Initialize a TableTemplate.
 
@@ -121,7 +119,7 @@ class TableTemplate:
     @classmethod
     def load(cls, filepath) -> TableTemplate:
         """Load a table template YAML file and return a `TableTemplate` instance."""
-        with open(filepath, "r", encoding="utf-8") as file:
+        with open(filepath, encoding="utf-8") as file:
             if errors := validate_template_file_integrity(filepath):
                 error_message = "\n".join([error.description for error in errors])
                 raise ValueError(f"error loading YAML file\n{error_message}")
@@ -144,4 +142,4 @@ class IndentDumper(yaml.SafeDumper):
     """Custom YAML dumper to preserve indentation."""
 
     def increase_indent(self, flow=False, indentless=False):
-        return super(IndentDumper, self).increase_indent(flow, False)
+        return super().increase_indent(flow, False)

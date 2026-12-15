@@ -2,10 +2,9 @@ import errno
 import os
 import pathlib
 import shutil
-from typing import Iterator, Union
+from collections.abc import Iterator
 
 import platformdirs
-
 
 APPNAME = "XlsxReport"
 
@@ -18,8 +17,8 @@ def locate_appdir() -> str:
 def get_appdir_templates() -> list[str]:
     """Returns a list of template filenames located in the user app data directory."""
     templates = []
-    templates.extend([fn.name for fn in pathlib.Path(locate_appdir()).glob(f"*.yaml")])
-    templates.extend([fn.name for fn in pathlib.Path(locate_appdir()).glob(f"*.yml")])
+    templates.extend([fn.name for fn in pathlib.Path(locate_appdir()).glob("*.yaml")])
+    templates.extend([fn.name for fn in pathlib.Path(locate_appdir()).glob("*.yml")])
     return templates
 
 

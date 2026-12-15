@@ -1,12 +1,11 @@
 """Command to setup the xlsxreport app directory and copy default template files."""
 
 import os
-
-import click
 import pathlib
 
-import xlsxreport.appdir
+import click
 
+import xlsxreport.appdir
 
 HELP = {
     "setup": "Create XlsxReport app directory and copy default table template files.",

@@ -1,20 +1,19 @@
 """Command to compile a formatted Excel from a csv file and a formatting template."""
 
 import os
+import pathlib
 import warnings
 
 import click
 import pandas as pd
-import pathlib
 import xlsxwriter  # type: ignore
 
 from xlsxreport import (
-    get_template_path,
     SectionWriter,
     TableTemplate,
+    get_template_path,
     prepare_compiled_sections,
 )
-
 
 HELP = {
     "outfile": (
@@ -55,8 +54,8 @@ def compile_excel_command(infile, template, outfile, outpath, sep, reveal) -> No
             " does not exist."
         ) from error
 
-    click.echo(f"Generating formatted Excel report:")
-    click.echo(f"----------------------------------")
+    click.echo("Generating formatted Excel report:")
+    click.echo("----------------------------------")
     click.echo(f"Input file:    {_format_filename(infile)}")
     click.echo(f"Template file: {_format_filename(template_path)}")
     click.echo(f"Report file:   {_format_filename(report_path)}")

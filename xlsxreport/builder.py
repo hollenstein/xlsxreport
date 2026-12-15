@@ -1,6 +1,8 @@
 from __future__ import annotations
+
 from dataclasses import dataclass
-from typing import Optional, Protocol
+from typing import Protocol
+
 import pandas as pd
 import xlsxwriter  # type: ignore
 
@@ -13,7 +15,7 @@ class AbstractTabInfo(Protocol):
     """Abstract class for storing tab information."""
 
     tab_description: str
-    tab_color: Optional[str]
+    tab_color: str | None
     add_to_toc: bool
 
 
@@ -22,7 +24,7 @@ class TabInfo:
     """Class storing tab information."""
 
     tab_description: str
-    tab_color: Optional[str]
+    tab_color: str | None
     add_to_toc: bool
 
 
@@ -54,7 +56,7 @@ class ReportBuilder:
     automatically build and close the report when the context is exited.
     """
 
-    workbook: Optional[xlsxwriter.Workbook]
+    workbook: xlsxwriter.Workbook | None
     filepath: str
     _tab_descriptions: dict[str, AbstractTabInfo]
     _tab_names: list[str]
@@ -134,7 +136,7 @@ class ReportBuilder:
         table_template: TableTemplate,
         tab_name: str,
         tab_description: str = "",
-        tab_color: Optional[str] = None,
+        tab_color: str | None = None,
         add_to_toc: bool = True,
     ) -> TableTemplate:
         """Add a tab to the Excel report containing a table formatted with xlsxreport.
@@ -170,7 +172,7 @@ class ReportBuilder:
         tab_name: str,
         tab_description: str = "",
         add_to_toc: bool = True,
-        tab_color: Optional[str] = None,
+        tab_color: str | None = None,
     ) -> TableTemplate:
         """Add a tab to the Excel report containing a table with formatted headers.
 
@@ -226,7 +228,7 @@ class ReportBuilder:
         writer: AbstractTabWriter,
         tab_name: str,
         tab_description: str = "",
-        tab_color: Optional[str] = None,
+        tab_color: str | None = None,
         add_to_toc: bool = True,
     ) -> None:
         """Add a tab writer instance to the ReportBuilder.
@@ -257,7 +259,7 @@ class ReportBuilder:
         writer: AbstractTocWriter,
         tab_name: str,
         tab_description: str = "",
-        tab_color: Optional[str] = None,
+        tab_color: str | None = None,
         add_to_toc: bool = True,
     ) -> None:
         """Add a table of contents (TOC) writer instance to the ReportBuilder.
@@ -415,7 +417,7 @@ def _validate_tab_name(tab_name: str):
     """Validate the tab name according to Excel rules.
 
     Excel tab name rules:
-    - The symbols [ ] : * ? / \ are not allowed in tab names
+    - The symbols [ ] : * ? / \\ are not allowed in tab names
     - The tab name must be less than 32 characters.
     - The tab name cannot begin or end with an apostrophe.
     - Excel reserved tab name “History” is forbidden, also case insensitive variants

@@ -1,5 +1,3 @@
-import os
-
 import pytest
 
 import xlsxreport.validate as validate

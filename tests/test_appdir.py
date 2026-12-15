@@ -1,6 +1,7 @@
-import pytest
-from unittest.mock import patch, MagicMock
 import pathlib
+from unittest.mock import MagicMock, patch
+
+import pytest
 
 import xlsxreport.appdir as appdir
 

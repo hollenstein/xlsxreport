@@ -1,6 +1,7 @@
 from __future__ import annotations
+
 from collections import UserDict
-from typing import Any, Optional
+from typing import Any
 
 from xlsxreport.template.section import TemplateSection
 
@@ -10,18 +11,18 @@ class TableTemplateSections(UserDict):
 
     __marker = object()
 
-    def __init__(self, sections: Optional[dict[str, dict]] = None):
+    def __init__(self, sections: dict[str, dict] | None = None):
         sections = sections if sections is not None else {}
         self.data: dict[str, TemplateSection] = {}
 
         for section_name, section_params in sections.items():
             try:
                 self.data[section_name] = TemplateSection(section_params)
-            except ValueError:
+            except ValueError as err:
                 raise ValueError(
                     f"The parameters for the section '{section_name}' do not comply "
                     f"with any section schema."
-                )
+                ) from err
 
     def __getitem__(self, key: str | int) -> TemplateSection:
         if isinstance(key, str):
@@ -214,7 +215,7 @@ def _insert_item_at_position(
     keys.insert(index, key)
     values = list(_dict.values())
     values.insert(index, value)
-    return dict(zip(keys, values))
+    return dict(zip(keys, values, strict=True))
 
 
 def _insert_item_before_key(
@@ -228,4 +229,4 @@ def _insert_item_before_key(
     keys.insert(index, key)
     values = list(_dict.values())
     values.insert(index, value)
-    return dict(zip(keys, values))
+    return dict(zip(keys, values, strict=True))

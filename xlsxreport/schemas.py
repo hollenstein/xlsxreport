@@ -9,8 +9,8 @@
 """
 
 from __future__ import annotations
-from typing import Any
 
+from typing import Any
 
 SETTINGS_SCHEMA: dict[str, dict[str, str | float | bool]] = {
     "supheader_height": {"type": "float", "min": 0, "default": 20},

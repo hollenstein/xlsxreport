@@ -1,17 +1,17 @@
 """Contains functions for compiling table sections from a table template and a table."""
 
 from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Mapping, MutableMapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
-from typing import Iterable, Optional, Protocol, Sequence
-from collections.abc import Mapping, MutableMapping
-import re
+from typing import Protocol
 
 import numpy as np
 import pandas as pd
 
 from xlsxreport.template import SectionCategory
-
 
 BORDER_TYPE: int = 2  # 2 = thick line, see xlsxwriter.format.Format().set_border()
 DEFAULT_COL_WIDTH: float = 64
@@ -398,7 +398,7 @@ def compile_remaining_column_section(
 
 
 def prune_compiled_sections(compiled_sections: Iterable[CompiledSection]) -> None:
-    """Remove duplicate columns from table sections, keeping only the first occurance."""
+    """Remove duplicate columns from table sections, keeping the first occurrence."""
     observed_columns: set = set()
     for section in compiled_sections:
         to_remove = [col for col in section.data.columns if col in observed_columns]
@@ -529,7 +529,7 @@ def eval_label_tag_section_columns(
     tag_columns = [c for c in columns if re.search(tag, c)]
     labels_query = [re.sub(tag, "", c).strip(WHITESPACE_CHARS) for c in tag_columns]
     for label in section_template["labels"]:
-        for column, label_query in zip(tag_columns, labels_query):
+        for column, label_query in zip(tag_columns, labels_query, strict=True):
             if label_query == label:
                 selected_columns.append(column)
                 tag_columns.remove(column)
@@ -740,7 +740,7 @@ def eval_column_formats(
     columns: Sequence[str],
     section_template: Mapping,
     format_templates: Mapping[str, Mapping],
-    default_format: Optional[dict] = None,
+    default_format: dict | None = None,
 ) -> dict[str, dict]:
     """Returns format descriptions for each column in the section.
 
@@ -871,7 +871,8 @@ def eval_supheader_format(
         columns: A list of column names.
         section_template: A dictionary that can contain a "supheader_format"
             description.
-        format_templates: A dictionary that can contain a "supheader" format description.
+        format_templates: A dictionary that can contain a "supheader" format
+            description.
 
     Returns:
         A dictionary describing the supheader format.

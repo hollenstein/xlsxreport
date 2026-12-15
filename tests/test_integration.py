@@ -1,15 +1,13 @@
 import os
 
+import openpyxl
 import pandas as pd
 import pytest
-import openpyxl
 import xlsxwriter
 
-import xlsxreport
-from xlsxreport.writer import SectionWriter
-from xlsxreport.template import TableTemplate
 from xlsxreport.compiler import prepare_compiled_sections
-
+from xlsxreport.template import TableTemplate
+from xlsxreport.writer import SectionWriter
 
 TESTDATA_DIRECTORY = os.path.join(os.path.dirname(__file__), "testdata")
 
@@ -48,7 +46,7 @@ class TestCorrectCreationOfFormattedExcelFile:
             assert len(wb1.sheetnames) == len(wb2.sheetnames)
 
             # Compare the sheet names
-            for sheet1, sheet2 in zip(wb1, wb2):
+            for sheet1, sheet2 in zip(wb1, wb2, strict=True):
                 assert sheet1.title == sheet2.title
 
             # Compare equal number of rows and columns
@@ -56,9 +54,9 @@ class TestCorrectCreationOfFormattedExcelFile:
             assert len(list(sheet1.iter_cols())) == len(list(sheet2.iter_cols()))
 
             # Compare the cell values and formatting
-            for sheet1, sheet2 in zip(wb1, wb2):
-                for row1, row2 in zip(sheet1.iter_rows(), sheet2.iter_rows()):
-                    for cell1, cell2 in zip(row1, row2):
+            for sheet1, sheet2 in zip(wb1, wb2, strict=True):
+                for row1, row2 in zip(sheet1.iter_rows(), sheet2.iter_rows(), strict=True):
+                    for cell1, cell2 in zip(row1, row2, strict=True):
                         assert cell1.value == cell2.value
                         assert cell1._style == cell2._style
                         assert str(cell1.number_format) == str(cell2.number_format)
@@ -68,11 +66,12 @@ class TestCorrectCreationOfFormattedExcelFile:
                         assert str(cell1.alignment) == str(cell2.alignment)
 
             # Compare the conditional formatting rules
-            for sheet1, sheet2 in zip(wb1, wb2):
+            for sheet1, sheet2 in zip(wb1, wb2, strict=True):
                 for rule1, rule2 in zip(
                     sheet1.conditional_formatting._cf_rules,
                     sheet2.conditional_formatting._cf_rules,
+                    strict=True,
                 ):
                     assert rule1.cells == rule2.cells
-                    for cfrule1, cfrul2 in zip(rule1.rules, rule2.rules):
+                    for cfrule1, cfrul2 in zip(rule1.rules, rule2.rules, strict=True):
                         assert str(cfrule1) == str(cfrul2)

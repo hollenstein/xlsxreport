@@ -1,10 +1,9 @@
 import numpy as np
-import pytest
 import pandas as pd
+import pytest
 
 import xlsxreport.compiler as compiler
-from xlsxreport.template import TableTemplate
-from xlsxreport.template import TemplateSection
+from xlsxreport.template import TableTemplate, TemplateSection
 
 
 @pytest.fixture()
@@ -572,7 +571,7 @@ class TestEvalSupHeaderFormat:
         assert sup_format == {}
 
     def test_that_format_in_section_overwrites_the_header_format_template(self):
-        sup_format = compiler.eval_supheader_format({"supheader_format": {"a": 1}}, {"supheader": {"a": 2}})  # fmt: skip
+        sup_format = compiler.eval_supheader_format({"supheader_format": {"a": 1}}, {"supheader": {"a": 2}})
         assert sup_format == {"a": 1}
 
     def test_that_original_formats_are_not_overwritten(self):
@@ -599,7 +598,9 @@ class TestEvalSectionConditionalFormats:
         assert column_formats == expected_formats
 
     def test_with_column_conditional_format_defined_in_the_section_template(self):
-        column_formats = compiler.eval_section_conditional_format(self.section_template, self.conditional_format_templates)  # fmt: skip
+        column_formats = compiler.eval_section_conditional_format(
+            self.section_template, self.conditional_format_templates
+        )
         expected_formats = self.conditional_format_templates["cond_1"]
         assert column_formats == expected_formats
 
@@ -615,7 +616,7 @@ def test_StandardSectionCompiler(table_template, example_table, compiled_standar
     compiled_section = section_compiler.compile(section_template, example_table)[0]
     for attr in compiled_standard_section.__dataclass_fields__:
         if attr == "data":
-            pd.testing.assert_frame_equal(compiled_section.data, compiled_standard_section.data, check_dtype=False)  # fmt: skip
+            pd.testing.assert_frame_equal(compiled_section.data, compiled_standard_section.data, check_dtype=False)
         else:
             # Include attribute name in a dictionary to get nicer error messages
             compiled_attr = {attr: getattr(compiled_section, attr)}
@@ -629,7 +630,7 @@ def test_TagSectionCompiler(table_template, example_table, compiled_tag_section)
     compiled_section = section_compiler.compile(section_template, example_table)[0]
     for attr in compiled_tag_section.__dataclass_fields__:
         if attr == "data":
-            pd.testing.assert_frame_equal(compiled_section.data, compiled_tag_section.data, check_dtype=False)  # fmt: skip
+            pd.testing.assert_frame_equal(compiled_section.data, compiled_tag_section.data, check_dtype=False)
         else:
             # Include attribute name in a dictionary to get nicer error messages
             compiled_attr = {attr: getattr(compiled_section, attr)}
@@ -643,7 +644,9 @@ def test_LabelTagSectionCompiler(table_template, example_table, compiled_label_t
     compiled_section = section_compiler.compile(section_template, example_table)[0]
     for attr in compiled_label_tag_sample_section.__dataclass_fields__:
         if attr == "data":
-            pd.testing.assert_frame_equal(compiled_section.data, compiled_label_tag_sample_section.data, check_dtype=False)  # fmt: skip
+            pd.testing.assert_frame_equal(
+                compiled_section.data, compiled_label_tag_sample_section.data, check_dtype=False
+            )
         else:
             # Include attribute name in a dictionary to get nicer error messages
             compiled_attr = {attr: getattr(compiled_section, attr)}
@@ -745,13 +748,18 @@ class TestCompileSection:
         example_table,
         compiled_standard_section,
         compiled_tag_section,
+        compiled_label_tag_sample_section,
     ):
         compiled_sections = compiler.compile_sections(table_template, example_table)
-        expected_sections = [compiled_standard_section, compiled_tag_section]
-        for compiled_section, expected_section in zip(expected_sections, compiled_sections):  # fmt: skip
+        expected_sections = [
+            compiled_standard_section,
+            compiled_tag_section,
+            compiled_label_tag_sample_section,
+        ]
+        for compiled_section, expected_section in zip(compiled_sections, expected_sections, strict=True):  # fmt: skip
             for attr in expected_section.__dataclass_fields__:
                 if attr == "data":
-                    pd.testing.assert_frame_equal(compiled_section.data, expected_section.data, check_dtype=False)  # fmt: skip
+                    pd.testing.assert_frame_equal(compiled_section.data, expected_section.data, check_dtype=False)
                 else:
                     # Include attribute name in a dictionary to get nicer error messages
                     compiled_attr = {attr: getattr(compiled_section, attr)}

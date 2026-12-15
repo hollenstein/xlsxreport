@@ -22,6 +22,14 @@ from xlsxreport.compiler import prepare_compiled_sections
 from xlsxreport.template import TableTemplate
 from xlsxreport.writer import SectionWriter
 
+__all__ = [
+    "ReportBuilder",
+    "SectionWriter",
+    "TableTemplate",
+    "get_template_path",
+    "prepare_compiled_sections",
+]
+
 __author__ = "David M. Hollenstein"
 __license__ = "Apache 2.0"
 __version__ = "0.1.1"

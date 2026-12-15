@@ -1,15 +1,16 @@
 """Command to validate a YAML template file."""
 
+import pathlib
+
 import click
 import yaml
-import pathlib
 
 from xlsxreport import get_template_path
 from xlsxreport.validate import (
     ErrorLevel,
-    validate_template_file_integrity,
     validate_document_entry_types,
     validate_template_content,
+    validate_template_file_integrity,
 )
 
 PATH_COLOR = "yellow"
@@ -46,7 +47,7 @@ def validate_command(template: str):
         click.echo("\n".join(output))
         return
 
-    with open(template_path, "r", encoding="utf-8") as file:
+    with open(template_path, encoding="utf-8") as file:
         template_document = yaml.safe_load(file)
 
     if type_errors := validate_document_entry_types(template_document):
@@ -57,7 +58,7 @@ def validate_command(template: str):
         return
 
     if content_errors := validate_template_content(template_document):
-        max_error_level = max((err.error_level for err in content_errors))
+        max_error_level = max(err.error_level for err in content_errors)
         if max_error_level <= ErrorLevel.INFO:
             output = ["Template is valid for Excel report generation."]
         elif max_error_level <= ErrorLevel.WARNING:

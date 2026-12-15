@@ -1,8 +1,10 @@
 """This module provides a class for writing compiled sections to an Excel file."""
 
 from __future__ import annotations
-from typing import Collection, Iterable, Mapping, Optional, Protocol
+
 import warnings
+from collections.abc import Collection, Iterable, Mapping
+from typing import Protocol
 
 import pandas as pd
 import xlsxwriter.format  # type: ignore
@@ -49,7 +51,7 @@ class SectionWriter:
         self,
         worksheet: xlsxwriter.worksheet.Worksheet,
         sections: Iterable[CompiledSection],
-        settings: Optional[Mapping] = None,
+        settings: Mapping | None = None,
         start_row: int = 0,
         start_column: int = 0,
     ) -> None:
@@ -219,6 +221,7 @@ class SectionWriter:
                 warnings.warn(
                     f"Invalid xlsxwriter format description: {format_description}",
                     UserWarning,
+                    stacklevel=2,
                 )
                 xlsx_format = self.workbook.add_format({})
             self._xlsxwriter_formats[_hash] = xlsx_format

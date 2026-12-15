@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 from copy import deepcopy
 from enum import Enum
 from typing import Any
@@ -6,7 +7,6 @@ from typing import Any
 import cerberus  # type: ignore
 
 from xlsxreport.template._repr import dict_to_string
-
 
 OPTIONAL_SECTION_PARAMS: dict[str, dict] = {
     "format": {"type": "string"},

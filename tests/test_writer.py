@@ -97,7 +97,7 @@ class TestSectionWriter_WriteSections:
                 settings={"write_supheader": False},
             )
         sheet_columns = list(excel_manager.loaded_worksheet.columns)
-        for column_cells, column_values in zip(sheet_columns, self.column_values):
+        for column_cells, column_values in zip(sheet_columns, self.column_values, strict=True):
             value_cells = column_cells[1:]  # without header cell
             assert [cell.value for cell in value_cells] == column_values
 
@@ -162,7 +162,7 @@ class TestSectionWriter_WriteColumn_Integration:
 
     def test_header_format_is_applied(self):
         header_cell = self.worksheet.cell(row=2, column=2)
-        assert header_cell.font.bold == True
+        assert header_cell.font.bold is True
         assert header_cell.border.bottom.style == "medium"
 
     def test_column_format_is_applied(self):
@@ -182,8 +182,8 @@ class TestSectionWriter_WriteColumn_Integration:
     def test_conditional_format_applied_to_correct_area(self):
         conditional_format_one = list(self.worksheet.conditional_formatting)[0]
         cell_ranges = list(conditional_format_one.cells.ranges)
-        cell_ranges[0].top == [(3, 2)]
-        cell_ranges[0].bottom == [(5, 2)]
+        assert cell_ranges[0].top == [(3, 2)]
+        assert cell_ranges[0].bottom == [(5, 2)]
 
 
 class TestSectionWriter_WriteColumn:
@@ -285,7 +285,7 @@ class TestSectionWriter_WriteSupheader_Integration:
 
     def test_supheader_format_is_applied(self):
         worksheet = self._create_worksheet_with_section_writer_and_write_supheader()
-        assert worksheet.cell(row=1, column=1).font.bold == True
+        assert worksheet.cell(row=1, column=1).font.bold is True
 
     @pytest.mark.parametrize("num_columns", [2, 4, 10])
     def test_supheader_cell_is_merged(self, num_columns):
@@ -301,7 +301,7 @@ class TestSectionWriter_WriteSupheader_Integration:
         assert worksheet.cell(row=1, column=1).value == "Supheader"
 
     def test_no_merge_applied_when_no_supheader_specified(self):
-        worksheet = self._create_worksheet_with_section_writer_and_write_supheader(num_columns=2, supheader="")  # fmt: skip
+        worksheet = self._create_worksheet_with_section_writer_and_write_supheader(num_columns=2, supheader="")
         assert len(worksheet.merged_cells.ranges) == 0
 
 
@@ -408,7 +408,7 @@ class TestSectionWriter_GetXlsxFormat:
 
     def test_xlsx_format_with_correct_properties_is_returned(self):
         xlsx_format = self.writer.get_xlsx_format(self.format_description)
-        assert xlsx_format.bold == True
+        assert xlsx_format.bold is True
         assert xlsx_format.font_color == "#FF0000"
 
     def test_multiple_calls_return_same_object(self):

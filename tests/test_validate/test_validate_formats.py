@@ -1,6 +1,4 @@
 import pytest
-import xlsxwriter
-import warnings
 
 import xlsxreport.validate as validate
 

@@ -7,17 +7,18 @@ Main API functions:
 """
 
 from __future__ import annotations
+
+import logging
+import warnings
 from dataclasses import dataclass
 from enum import Enum, IntEnum
-import logging
 from typing import Any
-import warnings
 
 import cerberus  # type: ignore
 import xlsxwriter  # type: ignore
 import yaml
 
-from xlsxreport.schemas import TEMPLATE_SCHEMA, SETTINGS_SCHEMA
+from xlsxreport.schemas import SETTINGS_SCHEMA, TEMPLATE_SCHEMA
 
 
 class MainSections(Enum):
@@ -91,7 +92,7 @@ def validate_template_file_integrity(filepath: str) -> list[ValidationError]:
     if errors := validate_template_file_loading(filepath):
         return errors
 
-    template_document = yaml.safe_load(open(filepath, "r", encoding="utf-8"))
+    template_document = yaml.safe_load(open(filepath, encoding="utf-8"))
     if errors := validate_template_document_root_type(template_document):
         return errors
 
@@ -166,7 +167,8 @@ def validate_template_content(template_document: dict) -> list[ValidationError]:
         # Todo - validation of section entries is missing
         # 1) check if all sections contain only known parameters (WARNING)
         # 2) check if all sections can be assigned a known category (ERROR)
-        # Could also get a "formats" and a "sections" dictionary instead of a template_document
+        # Could also get a "formats" and a "sections" dictionary instead of a
+        # template_document
         validate_unused_formats(template_document),
         validate_undefined_formats(template_document),
         validate_special_formats_defined(template_document),
@@ -190,7 +192,7 @@ def validate_template_file_loading(filepath: str) -> list[ValidationError]:
         filepath can be loaded as a YAML file.
     """
     try:
-        with open(filepath, "r", encoding="utf-8") as file:
+        with open(filepath, encoding="utf-8") as file:
             _ = yaml.safe_load(file)
     except yaml.scanner.ScannerError:
         description = f"invalid syntax, cannot parse file '{filepath}'"
@@ -201,10 +203,10 @@ def validate_template_file_loading(filepath: str) -> list[ValidationError]:
             description,
         )
         return [error]
-    except yaml.error.MarkedYAMLError:
-        raise NotImplementedError
-    except yaml.error.YAMLError:
-        raise NotImplementedError
+    except yaml.error.MarkedYAMLError as err:
+        raise NotImplementedError from err
+    except yaml.error.YAMLError as err:
+        raise NotImplementedError from err
 
     return []
 
@@ -386,7 +388,7 @@ def validate_format_descriptions(formats_section: dict) -> list[ValidationError]
                 ValidationErrorType.INVALID_FORMAT,
                 ErrorLevel.ERROR,
                 (MainSections.FORMATS.value, format_name),
-                f"Invalid format description",
+                "Invalid format description",
             )
             errors.append(error)
     return errors
@@ -409,7 +411,7 @@ def validate_conditional_format_descriptions(
                 ValidationErrorType.INVALID_FORMAT,
                 ErrorLevel.ERROR,
                 (MainSections.CONDITIONAL_FORMATS.value, format_name),
-                f"Invalid format description",
+                "Invalid format description",
             )
             errors.append(error)
     return errors
@@ -448,7 +450,7 @@ def validate_unexpected_settings_parameters(
                 ValidationErrorType.UNKNOWN_PARAMTER,
                 ErrorLevel.WARNING,
                 (MainSections.SETTINGS.value, field_name),
-                f"Unknown parameter",
+                "Unknown parameter",
             )
             errors.append(error)
     return errors

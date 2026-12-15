@@ -1,8 +1,7 @@
 import pytest
 
-from xlsxreport.validate import SETTINGS_SCHEMA
-import pytest
 import xlsxreport.validate as validate
+from xlsxreport.validate import SETTINGS_SCHEMA
 
 
 @pytest.fixture
