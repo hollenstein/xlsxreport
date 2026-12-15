@@ -13,7 +13,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Bio-Informatics",
 ]
 keywords = ["mass spectrometry", "proteomics", "report", "excel"]
-requires-python = ">= 3.9"
+requires-python = ">=3.12"
 dependencies = [
     "cerberus >= 1.3.5",
     "click >= 8.0.4",
@@ -24,10 +24,6 @@ dependencies = [
     "xlsxwriter >= 3.1.2",
 ]
 dynamic = ["version"]
-
-[project.optional-dependencies]
-tests = ["pytest >= 7.1.2", "openpyxl >= 3.0.10"]
-dev = ["nox", "pytest >= 7.1.2", "openpyxl >= 3.0.10"]
 
 [build-system]
 requires = ["setuptools>=61.0.0", "wheel"]
@@ -42,5 +38,53 @@ version = { attr = "xlsxreport.__version__" }
 [project.scripts]
 xlsxreport = "xlsxreport.scripts.cli:cli"
 
+[dependency-groups]
+dev = [
+    "openpyxl>=3.0.10",
+    "pyrefly==1.2.0",
+    "pytest==9.1.1",
+    "pytest-cov==7.1.0",
+    "ruff==0.16.1",
+]
+
+[tool.uv]
+exclude-newer = "7 days"
+
 [tool.pytest.ini_options]
+addopts = ["--strict-config", "--strict-markers", "--import-mode=importlib"]
 testpaths = ["tests"]
+markers = [
+    "unit: fast unit tests without external resources or network access",
+    "integration: tests covering multi-component workflows and cross-module behavior",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["xlsxreport"]
+
+[tool.coverage.report]
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]
+show_missing = true
+
+[tool.ruff]
+extend-exclude = ["*.md"]
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["xlsxreport"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.pyrefly]
+preset = "default"
+python-version = "3.12"
+project-includes = ["xlsxreport/**/*.py"]
+search-path = ["."]

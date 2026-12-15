@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed
+- XlsxReport now requires Python 3.12 or higher.
+
+### Internal
+- Manage the project with uv, with pinned dev tools in a dependency group and a committed lock file.
+- Replaced nox and the pytest workflow with a CI workflow that runs ruff, pyrefly and pytest on Linux, Windows and macOS.
+
 ## [0.1.1] - 2024-09-21
 
 Documentation and CI with GitHub Actions

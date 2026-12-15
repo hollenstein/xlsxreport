@@ -1,9 +1,9 @@
 # XlsxReport
 [![Project Status: Active – The project has reached a stable, usable state and is being actively developed.](https://www.repostatus.org/badges/latest/active.svg)](https://www.repostatus.org/#active)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.15129818.svg)](https://doi.org/10.5281/zenodo.15129818)
-![Python Version from PEP 621 TOML](https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2Fhollenstein%2Fprofasta%2Fmain%2Fpyproject.toml)
+![Python Version from PEP 621 TOML](https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2Fhollenstein%2Fxlsxreport%2Fmain%2Fpyproject.toml)
 [![pypi](https://img.shields.io/pypi/v/xlsxreport)](https://pypi.org/project/xlsxreport)
-[![Run pytest](https://github.com/hollenstein/xlsxreport/actions/workflows/run-pytest.yml/badge.svg?branch=main)](https://github.com/hollenstein/xlsxreport/actions/workflows/run-pytest.yml)
+[![CI](https://github.com/hollenstein/xlsxreport/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hollenstein/xlsxreport/actions/workflows/ci.yml)
 
 **XlsxReport** is a Python library that automates the creation of formatted Excel reports from tabular data.
 
@@ -62,7 +62,7 @@ with xlsxreport.ReportBuilder("./examples/proteinGroups.report.xlsx") as builder
 
 ## Installation
 
-If you do not already have a Python installation, we recommend installing the [Anaconda distribution](https://www.anaconda.com/download) or [Miniconda](https://docs.anaconda.com/free/miniconda/index.html) distribution from Continuum Analytics, which already contains a large number of popular Python packages for Data Science. Alternatively, you can also get Python from the [Python homepage](https://www.python.org/downloads/windows). Note that XlsxReport requires Python version 3.9 or higher.
+If you do not already have a Python installation, we recommend installing the [Anaconda distribution](https://www.anaconda.com/download) or [Miniconda](https://docs.anaconda.com/free/miniconda/index.html) distribution from Continuum Analytics, which already contains a large number of popular Python packages for Data Science. Alternatively, you can also get Python from the [Python homepage](https://www.python.org/downloads/windows). Note that XlsxReport requires Python version 3.12 or higher.
 
 The following command will install the latest version of XlsxReport and its dependencies from PyPi, the Python Packaging Index:
 
