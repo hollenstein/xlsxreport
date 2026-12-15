@@ -48,6 +48,11 @@ exclude-newer = "7 days"
 [tool.pytest.ini_options]
 addopts = ["--strict-config", "--strict-markers", "--import-mode=importlib"]
 testpaths = ["tests"]
+filterwarnings = [
+    "error",
+    # openpyxl, used by the tests to read reports back, warns about extensions it drops.
+    "ignore:.* extension is not supported and will be removed:UserWarning:openpyxl",
+]
 markers = [
     "unit: fast unit tests without external resources or network access",
     "integration: tests covering multi-component workflows and cross-module behavior",

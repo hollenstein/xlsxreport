@@ -20,6 +20,7 @@
 - Replaced nox and the pytest workflow with a CI workflow that runs ruff, pyrefly and pytest on Linux, Windows and macOS.
 - Formatted and linted the code with ruff and fixed the type errors reported by pyrefly.
 - Split the tests into unit and integration tests, and made two tests independent of the xlsxwriter version.
+- Pytest now turns warnings into errors.
 
 ## [0.1.1] - 2024-09-21
 
