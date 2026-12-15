@@ -1,9 +1,10 @@
 # Changelog
 
-----------------------------------------------------------------------------------------
+## [Unreleased]
 
-## Version [0.1.1] - Documentation and CI with GitHub Actions
-Released: 2024-09-21
+## [0.1.1] - 2024-09-21
+
+Documentation and CI with GitHub Actions
 
 ### Internal
 - Added GitHub Actions for automatic testing of the package.
@@ -13,10 +14,9 @@ Released: 2024-09-21
 - Updated the DOCUMENTATION.md file with detailed information on how the table template works and which formatting options are available.
 - Added an example output file from MaxQuant that can be used together with the "maxquant.yaml" template to create a formatted Excel report.
 
-----------------------------------------------------------------------------------------
+## [0.1.0] - 2024-04-23
 
-## Version [0.1.0] - Interface and template rewrite
-Released: 2024-04-23
+Interface and template rewrite
 
 This release introduces a new public interface for reading YAML template files, applying the template to a table (which now creates compiled table sections), and for writing compiled table sections to an Excel worksheet. In addition, with the `ReportBuilder` class a convenient high-level interface is introduced for creating (multi-tab) Excel reports from tables and table templates. Moreover, the YAML table templates have been partially redesigned, breaking backward compatibility.
 
@@ -71,10 +71,9 @@ This release introduces a new public interface for reading YAML template files, 
 ### Internal
 - Replaced the `appdirs` library with `platformdirs`, as `appdirs` is officially deprecated.
 
-----------------------------------------------------------------------------------------
+## [0.0.8] - 2023-11-22
 
-## Version [0.0.8] - Refactoring and new settings
-Released: 2023-11-22
+Refactoring and new settings
 
 ### Changed
 - `groups` in the yaml config file with the setting "border: True" will now always have
@@ -107,28 +106,25 @@ Released: 2023-11-22
 - Added extensive unit testing.
 - Added an integration test for generating a formatted Excel file.
 
-----------------------------------------------------------------------------------------
+## [0.0.7] - 2023-10-11
 
-## Version [0.0.7] - Fix comparison group issue
-Released: 2023-10-11
+Fix comparison group issue
 
 ### Fixes
   - Fixes a mix up of columns in comparison groups that was caused when an experiment 
     comparison was the exact substring of another, for example "exp1 vs exp2" and
     "exp3exp1 vs exp2".
 
-----------------------------------------------------------------------------------------
+## [0.0.6] - 2023-03-14
 
-## Version [0.0.6] - Fix missing supheader
-Released: 2023-03-14
+Fix missing supheader
 
 ### Fixes
   - Supheader not being written when a block contains only one column.
 
-----------------------------------------------------------------------------------------
+## [0.0.5] - 2023-01-27
 
-## Version [0.0.5] - Improvements for MsReport report generation
-Released: 2023-01-27
+Improvements for MsReport report generation
 
 ### Changed
 - (!) Renamed console script "xlsx_report" to "xlsxreport"
@@ -145,26 +141,23 @@ Released: 2023-01-27
   - Changed formatting of the quantified_events block  
 - Updated console ouput for the "xlsxreport_setup" console script.
 
-----------------------------------------------------------------------------------------
+## [0.0.4] - 2022-10-19
 
-## Version [0.0.4] - Group and hide remaining columns
-Released: 2022-10-19
+Group and hide remaining columns
 
 - Changes behavior of the "append_remaining_columns" option. Now the
   unspecified columns that are added to the end of the excel sheet
   are grouped and hidden.
 
-----------------------------------------------------------------------------------------
+## [0.0.3] - 2022-10-10
 
-## Version [0.0.3] - Installation fix
-Released: 2022-10-10
+Installation fix
 
 - Fixes issues of missing .yaml config files for installation.
 
-----------------------------------------------------------------------------------------
+## [0.0.2] - 2022-09-08
 
-## Version [0.0.2] - Adds remaining columns to report
-Released: 2022-09-08
+Adds remaining columns to report
 
 - Added option to add all unspecified columns to the end of the excel sheet.
 - Added documentation of the config file format.
@@ -174,9 +167,8 @@ Released: 2022-09-08
 - Minor changes to the default config files.
 - The xlsx_report_setup script now prints its progress to the console.
 
-----------------------------------------------------------------------------------------
+## [0.0.1] - 2022-09-07
 
-## Version [0.0.1] - First functional version
-Released: 2022-09-07
+First functional version
 
 - Initial unstable version of XlsxWriter
