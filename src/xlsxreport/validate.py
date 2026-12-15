@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import warnings
+from collections.abc import Hashable
 from dataclasses import dataclass
 from enum import Enum, IntEnum
 from typing import Any
@@ -17,6 +18,7 @@ from typing import Any
 import cerberus  # type: ignore
 import xlsxwriter  # type: ignore
 import yaml
+import yaml.scanner
 
 from xlsxreport.schemas import SETTINGS_SCHEMA, TEMPLATE_SCHEMA
 
@@ -53,7 +55,7 @@ class ValidationErrorType(Enum):
 class ValidationError:
     error_type: ValidationErrorType
     error_level: ErrorLevel
-    field: tuple[str, ...]
+    field: tuple[Hashable, ...]
     description: str
 
     def __post_init__(self):
@@ -465,9 +467,10 @@ def _flatten_cerberus_errors(errors: dict, field: tuple = ()):
 
     Returns:
         A list of tuples. Each tuple contains the field that is being validated and the
-        error message for that field. A field is a tuple of strings, each string
+        error message for that field. A field is a tuple of keys, each key
         corresponding to a level in the dictionary hierarchy to the entry that is being
-        validated.
+        validated. Keys are usually strings, but can also be integers, for example list
+        indices.
     """
     error_fields = []
     for key, value in errors.items():
