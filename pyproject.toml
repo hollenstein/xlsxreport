@@ -72,6 +72,7 @@ show_missing = true
 [tool.ruff]
 extend-exclude = ["*.md"]
 line-length = 88
+src = ["src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
@@ -86,5 +87,5 @@ indent-style = "space"
 [tool.pyrefly]
 preset = "default"
 python-version = "3.12"
-project-includes = ["xlsxreport/**/*.py"]
-search-path = ["."]
+project-includes = ["src/**/*.py"]
+search-path = ["src"]

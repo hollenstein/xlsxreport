@@ -110,7 +110,7 @@ To install the XlsxReport package using Anaconda, you need to either activate a 
 
 The documentation of XlsxReport is work in progress. In the meantime, you can find a detailed description of the table template and its formatting options in the [DOCUMENATION.md](https://github.com/hollenstein/xlsxreport/blob/main/DOCUMENTATION.md) file on the GitHub repository.
 
-The Python API is currently documented only in the source code. The stable public API comprises the functions and classes that are directly present in the `xlsxreport` namespace, please refer to the `xlsxreport/__init__.py` file for more information
+The Python API is currently documented only in the source code. The stable public API comprises the functions and classes that are directly present in the `xlsxreport` namespace, please refer to the `src/xlsxreport/__init__.py` file for more information
 
 For more information about the **command line interface**, you can run the following command:
 
