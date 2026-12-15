@@ -94,7 +94,8 @@ def validate_template_file_integrity(filepath: str) -> list[ValidationError]:
     if errors := validate_template_file_loading(filepath):
         return errors
 
-    template_document = yaml.safe_load(open(filepath, encoding="utf-8"))
+    with open(filepath, encoding="utf-8") as file:
+        template_document = yaml.safe_load(file)
     if errors := validate_template_document_root_type(template_document):
         return errors
 

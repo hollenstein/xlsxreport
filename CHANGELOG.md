@@ -12,6 +12,7 @@
 
 ### Fixes
 - Importing XlsxReport no longer raises a `SyntaxWarning` about an invalid escape sequence.
+- Loading or validating a template file no longer leaves the file open.
 
 ### Internal
 - Manage the project with uv, with pinned dev tools in a dependency group and a committed lock file.
