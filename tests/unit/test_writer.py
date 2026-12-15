@@ -248,6 +248,11 @@ class TestSectionWriter_WriteColumn:
         self.section_writer._write_column(self.worksheet_mock, **self.args)
         self.worksheet_mock.conditional_format.assert_not_called()
 
+    def test_conditional_format_not_called_when_column_has_no_values(self):
+        self.args["values"] = []
+        self.section_writer._write_column(self.worksheet_mock, **self.args)
+        self.worksheet_mock.conditional_format.assert_not_called()
+
 
 class TestSectionWriter_WriteSupheader_Integration:
     """Integration test for writing supheaders with SectionWriter._write_supheader."""
@@ -382,6 +387,12 @@ class TestSectionWriter_WriteSection:
 
     def test_conditional_format_not_called_when_conditionaL_format_is_empty(self, compiled_section):  # fmt: skip
         compiled_section.section_conditional_format = {}
+        self.section_writer._write_section(self.worksheet_mock, compiled_section, 0, 0, True)  # fmt: skip
+        self.worksheet_mock.conditional_format.assert_not_called()
+
+    def test_section_conditional_format_not_called_when_section_has_no_rows(self, compiled_section):
+        compiled_section.data = compiled_section.data.iloc[:0]
+        compiled_section.section_conditional_format = {"bold": True}
         self.section_writer._write_section(self.worksheet_mock, compiled_section, 0, 0, True)  # fmt: skip
         self.worksheet_mock.conditional_format.assert_not_called()
 

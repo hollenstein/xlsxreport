@@ -311,20 +311,21 @@ def prepare_compiled_sections(
     table_template: TableTemplate,
     table: pd.DataFrame,
 ) -> list[CompiledSection]:
-    """Compile non-empty table sections from a table template and a table.
+    """Compile table sections from a table template and a table.
 
     First the table sections are compiled from the template and the table. If the
     "append_remaining_columns" setting is True, the remaining columns are compiled into
     a section that is appended to the list of compiled table sections. Duplicate columns
     are removed from the table sections if the "remove_duplicate_columns" setting is
-    True. Finally, empty table sections are removed from the list of table sections.
+    True. Finally, table sections without columns are removed from the list of table
+    sections. Sections with columns but without rows are kept.
 
     Args:
         table_template: The template describing how table sections should be generated.
         table: The table to compile the sections from.
 
     Returns:
-        A list of non-empty, compiled table sections.
+        A list of compiled table sections that contain at least one column.
     """
     compiled_sections = compile_sections(table_template, table)
     if table_template.settings["append_remaining_columns"]:
@@ -415,8 +416,11 @@ def prune_compiled_sections(compiled_sections: Iterable[CompiledSection]) -> Non
 def remove_empty_compiled_sections(
     compiled_sections: Iterable[CompiledSection],
 ) -> list[CompiledSection]:
-    """Returns a list of non-empty table sections."""
-    return [section for section in compiled_sections if not section.data.empty]
+    """Returns a list of the table sections that contain at least one column.
+
+    Sections with columns but without rows are kept, so that their headers are written.
+    """
+    return [section for section in compiled_sections if section.data.shape[1] > 0]
 
 
 def eval_data(table: pd.DataFrame, columns: Iterable[str]) -> pd.DataFrame:

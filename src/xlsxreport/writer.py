@@ -146,7 +146,7 @@ class SectionWriter:
                 conditional_format=section.column_conditional_formats[column],
                 column_width=section.column_widths[column],
             )
-        if section.section_conditional_format:
+        if section.section_conditional_format and num_values > 0:
             worksheet.conditional_format(
                 values_row,
                 start_column,
@@ -200,7 +200,7 @@ class SectionWriter:
         worksheet.write(row, column, header, header_xlsx_format)
         worksheet.write_column(row + 1, column, values, values_xlsx_format)
         worksheet.set_column_pixels(column, column, column_width)
-        if conditional_format:
+        if conditional_format and len(values) > 0:
             worksheet.conditional_format(
                 row + 1, column, row + len(values), column, conditional_format
             )

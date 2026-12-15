@@ -850,3 +850,12 @@ def test_remove_empty_compiled_sections():
     ]
     filtered_sections = compiler.remove_empty_compiled_sections(sections)
     assert all([not s.data.empty for s in filtered_sections])
+
+
+def test_remove_empty_compiled_sections_keeps_sections_without_rows():
+    sections = [
+        compiler.CompiledSection(data=pd.DataFrame({"C1": []})),
+        compiler.CompiledSection(data=pd.DataFrame({})),
+    ]
+    filtered_sections = compiler.remove_empty_compiled_sections(sections)
+    assert [list(s.data.columns) for s in filtered_sections] == [["C1"]]
