@@ -1,4 +1,5 @@
 """Command line interface for xlsxreport."""
+
 import click
 
 from xlsxreport.scripts.appdir import appdir_command

@@ -37,9 +37,7 @@ class TestCorrectCreationOfFormattedExcelFile:
         with xlsxwriter.Workbook(temp_excel_path) as workbook:
             worksheet = workbook.add_worksheet("Proteins")
             section_writer = SectionWriter(workbook)
-            section_writer.write_sections(
-                worksheet, compiled_sections, settings=table_template.settings
-            )
+            section_writer.write_sections(worksheet, compiled_sections, settings=table_template.settings)
 
         reference_excel_path = os.path.join(TESTDATA_DIRECTORY, "mq_proteinGroups.xlsx")
         with open(reference_excel_path, "rb") as f1, open(temp_excel_path, "rb") as f2:

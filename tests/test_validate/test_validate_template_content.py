@@ -26,7 +26,7 @@ def test_errors_from_invalid_format_and_conditional_format_descriptions():
 
     expected_error_entries = [
         (("formats", "format"), validate.ValidationErrorType.INVALID_FORMAT),
-        (("conditional_formats", "format"), validate.ValidationErrorType.INVALID_FORMAT)  # fmt: skip
+        (("conditional_formats", "format"), validate.ValidationErrorType.INVALID_FORMAT),  # fmt: skip
     ]
     for error_entry in expected_error_entries:
         assert error_entry in [(err.field, err.error_type) for err in errors]

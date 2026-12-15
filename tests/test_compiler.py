@@ -291,24 +291,18 @@ class TestEvalComparisonGroupHeaders:
         self.section_template = {"tag": " vs "}
 
     def test_by_default_columns_are_headers(self):
-        headers = compiler.eval_comparison_group_headers(
-            self.columns, self.section_template, self.comparison_group
-        )
+        headers = compiler.eval_comparison_group_headers(self.columns, self.section_template, self.comparison_group)
         assert headers == {c: c for c in self.columns}
 
     def test_that_remove_tag_removes_the_comparison_group(self):
         self.section_template["remove_tag"] = True
-        headers = compiler.eval_comparison_group_headers(
-            self.columns, self.section_template, self.comparison_group
-        )
+        headers = compiler.eval_comparison_group_headers(self.columns, self.section_template, self.comparison_group)
         expected_headers = {"P ex1 vs ex2": "P", "A ex1 vs ex2": "A", "C ex1 vs ex2": "C"}  # fmt: skip
         assert headers == expected_headers
 
     def test_that_replace_comparison_tag_modifies_the_header(self):
         self.section_template["replace_comparison_tag"] = " / "
-        headers = compiler.eval_comparison_group_headers(
-            self.columns, self.section_template, self.comparison_group
-        )
+        headers = compiler.eval_comparison_group_headers(self.columns, self.section_template, self.comparison_group)
         expected_headers = {
             "P ex1 vs ex2": "P ex1 / ex2",
             "A ex1 vs ex2": "A ex1 / ex2",
@@ -407,9 +401,7 @@ class TestEvalColumnFormats:
         self.format_templates = {"str": {"align": "left"}, "float": {"align": "center"}}
 
     def test_with_only_section_format_specified(self):
-        column_formats = compiler.eval_column_formats(
-            self.columns, {"format": "str"}, self.format_templates
-        )
+        column_formats = compiler.eval_column_formats(self.columns, {"format": "str"}, self.format_templates)
         expected_formats = {
             "Column 1": self.format_templates["str"],
             "Column 2": self.format_templates["str"],
@@ -417,9 +409,7 @@ class TestEvalColumnFormats:
         assert column_formats == expected_formats
 
     def test_with_section_and_column_format_specified(self):
-        column_formats = compiler.eval_column_formats(
-            self.columns, self.section_template, self.format_templates
-        )
+        column_formats = compiler.eval_column_formats(self.columns, self.section_template, self.format_templates)
         expected_formats = {
             "Column 1": self.format_templates["float"],
             "Column 2": self.format_templates["str"],
@@ -437,9 +427,7 @@ class TestEvalColumnFormats:
         assert column_formats == expected_formats
 
     def test_that_each_returned_format_is_a_unique_instance(self):
-        column_formats = compiler.eval_column_formats(
-            self.columns, {"format": "str"}, self.format_templates
-        )
+        column_formats = compiler.eval_column_formats(self.columns, {"format": "str"}, self.format_templates)
         assert column_formats["Column 1"] is not column_formats["Column 2"]
         assert column_formats["Column 1"] == column_formats["Column 2"]
 
@@ -464,9 +452,7 @@ class TestEvalColumnConditionalFormats:
         self.conditional_format_templates = {"cond_1": {"type": "2_color_scale"}}
 
     def test_with_no_column_conditional_format_defined_in_the_section_template(self):
-        column_formats = compiler.eval_column_conditional_formats(
-            self.columns, {}, self.conditional_format_templates
-        )
+        column_formats = compiler.eval_column_conditional_formats(self.columns, {}, self.conditional_format_templates)
         expected_formats = {"Column 1": {}, "Column 2": {}}
         assert column_formats == expected_formats
 
@@ -519,9 +505,7 @@ class TestEvalHeaderFormats:
         self.format_templates = {"header": {"align": "center"}}
 
     def test_with_header_format_specified_in_section_and_format_template(self):
-        header_formats = compiler.eval_header_formats(
-            self.columns, self.section_template, self.format_templates
-        )
+        header_formats = compiler.eval_header_formats(self.columns, self.section_template, self.format_templates)
         assert header_formats == {col: {"align": "center", "bold": True} for col in self.columns}  # fmt: skip
 
     def test_with_header_format_specified_in_section_but_not_in_format_template(self):
@@ -537,24 +521,18 @@ class TestEvalHeaderFormats:
         assert header_formats == {col: {} for col in self.columns}
 
     def test_that_header_format_in_section_overwrites_the_header_format_template(self):
-        header_formats = compiler.eval_header_formats(
-            self.columns, {"header_format": {"a": 1}}, {"header": {"a": 2}}
-        )
+        header_formats = compiler.eval_header_formats(self.columns, {"header_format": {"a": 1}}, {"header": {"a": 2}})
         assert header_formats == {col: {"a": 1} for col in self.columns}
 
     def test_that_each_returned_header_format_is_a_unique_instance(self):
-        column_formats = compiler.eval_header_formats(
-            self.columns, self.section_template, self.format_templates
-        )
+        column_formats = compiler.eval_header_formats(self.columns, self.section_template, self.format_templates)
         assert column_formats["Column 1"] is not column_formats["Column 2"]
         assert column_formats["Column 1"] == column_formats["Column 2"]
 
     def test_that_original_formats_are_not_overwritten(self):
         original_template_format = self.format_templates["header"].copy()
         original_section_format = self.section_template["header_format"].copy()
-        _ = compiler.eval_header_formats(
-            self.columns, self.section_template, self.format_templates
-        )
+        _ = compiler.eval_header_formats(self.columns, self.section_template, self.format_templates)
         assert original_template_format == self.format_templates["header"]
         assert original_section_format == self.section_template["header_format"]
 
@@ -567,9 +545,7 @@ class TestEvalHeaderFormats:
 
     def test_border_true_with_one_column_adds_left_and_right_border(self):
         self.section_template["border"] = True
-        header_formats = compiler.eval_header_formats(
-            ["Col 1"], {"format": "str", "border": True}, {"str": {}}
-        )
+        header_formats = compiler.eval_header_formats(["Col 1"], {"format": "str", "border": True}, {"str": {}})
         assert header_formats["Col 1"] == {"left": compiler.BORDER_TYPE, "right": compiler.BORDER_TYPE}  # fmt: skip
 
 
@@ -671,9 +647,7 @@ def test_LabelTagSectionCompiler(table_template, example_table, compiled_label_t
         else:
             # Include attribute name in a dictionary to get nicer error messages
             compiled_attr = {attr: getattr(compiled_section, attr)}
-            expected_section_attr = {
-                attr: getattr(compiled_label_tag_sample_section, attr)
-            }
+            expected_section_attr = {attr: getattr(compiled_label_tag_sample_section, attr)}
             assert compiled_attr == expected_section_attr
 
 
@@ -793,15 +767,11 @@ class TestCompileSection:
 
 
 class TestCompileRemaininColumnSection:
-    def test_correct_columns_selected_for_section(
-        self, table_template, example_table, compiled_standard_section
-    ):
+    def test_correct_columns_selected_for_section(self, table_template, example_table, compiled_standard_section):
         compiled_section = compiler.compile_remaining_column_section(
             table_template, [compiled_standard_section], example_table
         )
-        expected_columns = [
-            c for c in example_table if c not in compiled_standard_section.data
-        ]
+        expected_columns = [c for c in example_table if c not in compiled_standard_section.data]
         assert not compiled_standard_section.data.columns.empty
         assert compiled_section.data.columns.tolist() == expected_columns
 

@@ -105,20 +105,14 @@ class TestSectionWriter_WriteSections:
     def test_start_column_correctly_applied(self, start_col):
         with ExcelWriteReadTestManager() as excel_manager:
             section_writer = writer.SectionWriter(excel_manager.workbook)
-            section_writer.write_sections(
-                excel_manager.worksheet, self.compiled_sections, start_column=start_col
-            )
+            section_writer.write_sections(excel_manager.worksheet, self.compiled_sections, start_column=start_col)
         sheet = excel_manager.loaded_worksheet
         for empty_column in list(sheet.columns)[:start_col]:
             assert all([cell.value is None for cell in empty_column])
         assert len(list(sheet.columns)) == self.col_num + start_col
 
-    @pytest.mark.parametrize(
-        "write_supheader, start_row", [(True, 0), (True, 2), (False, 0), (False, 2)]
-    )
-    def test_start_row_and_supheader_correctly_applied(
-        self, write_supheader, start_row
-    ):
+    @pytest.mark.parametrize("write_supheader, start_row", [(True, 0), (True, 2), (False, 0), (False, 2)])
+    def test_start_row_and_supheader_correctly_applied(self, write_supheader, start_row):
         with ExcelWriteReadTestManager() as excel_manager:
             section_writer = writer.SectionWriter(excel_manager.workbook)
             section_writer.write_sections(
@@ -259,7 +253,11 @@ class TestSectionWriter_WriteSupheader_Integration:
     """Integration test for writing supheaders with SectionWriter._write_supheader."""
 
     def _create_worksheet_with_section_writer_and_write_supheader(
-        self, row: int = 1, column: int = 1, num_columns: int = 1, supheader = "Supheader"  # fmt: skip
+        self,
+        row: int = 1,
+        column: int = 1,
+        num_columns: int = 1,
+        supheader="Supheader",  # fmt: skip
     ):
         """Creates an xlsxwriter.workbook, an xlsxwriter.worksheet and a SectionWriter.
         After using the SectionWriter to write a supheader to the worksheet, it is then
@@ -310,9 +308,7 @@ class TestSectionWriter_WriteSupheader_Integration:
 class TestSectionWriter_WriteSection_Integration:
     """Integration test for writing sections with SectionWriter._write_section."""
 
-    def _create_worksheet_with_section_writer_and_write_section(
-        self, compiled_section, write_supheader
-    ):
+    def _create_worksheet_with_section_writer_and_write_section(self, compiled_section, write_supheader):
         """Creates an xlsxwriter.workbook, an xlsxwriter.worksheet and a SectionWriter.
         After using the SectionWriter to write a section to the worksheet, it is then
         safed to a buffer and loaded with openpyxl. The loaded worksheet is returned.
@@ -398,7 +394,9 @@ class TestSectionWriter_WriteSection:
         compiled_section.hide_section = True
         self.section_writer._write_section(self.worksheet_mock, compiled_section, 0, 0, True)  # fmt: skip
         self.worksheet_mock.set_column.assert_called_once_with(
-            0, compiled_section.data.shape[1] - 1, options={"level": 1, "collapsed": True, "hidden": True}  # fmt: skip
+            0,
+            compiled_section.data.shape[1] - 1,
+            options={"level": 1, "collapsed": True, "hidden": True},  # fmt: skip
         )
 
 
@@ -424,9 +422,7 @@ class TestSectionWriter_GetXlsxFormat:
 
 
 class TestHashableFromDictionary:
-    @pytest.mark.parametrize(
-        "dictionary", [{"A": 1, "C": 2, "B": 1}, {"B": 1, "A": 1, "C": 2}]
-    )
+    @pytest.mark.parametrize("dictionary", [{"A": 1, "C": 2, "B": 1}, {"B": 1, "A": 1, "C": 2}])
     def test_different_key_order_creates_same_hashable(self, dictionary):
         expected_hash = writer._hashable_from_dict({"A": 1, "B": 1, "C": 2})
         assert writer._hashable_from_dict(dictionary) == expected_hash

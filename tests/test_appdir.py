@@ -65,9 +65,7 @@ class TestGetTemplatePath:
     @patch("pathlib.Path.is_file")
     @patch("xlsxreport.appdir.get_appdir_templates")
     @patch("xlsxreport.appdir.locate_appdir")
-    def test_invalid_filepath_found_in_appdir(
-        self, mock_locate_appdir, mock_get_appdir_templates, mock_isfile
-    ):
+    def test_invalid_filepath_found_in_appdir(self, mock_locate_appdir, mock_get_appdir_templates, mock_isfile):
         mock_isfile.return_value = False
         mock_get_appdir_templates.return_value = ["file1", "file2"]
         mock_locate_appdir.return_value = "/path/to/appdir"
@@ -75,9 +73,7 @@ class TestGetTemplatePath:
 
     @patch("pathlib.Path.is_file")
     @patch("xlsxreport.appdir.get_appdir_templates")
-    def test_invalid_filepath_raises_file_not_found_error(
-        self, mock_get_appdir_templates, mock_isfile
-    ):
+    def test_invalid_filepath_raises_file_not_found_error(self, mock_get_appdir_templates, mock_isfile):
         mock_isfile.return_value = False
         mock_get_appdir_templates.return_value = []
         with pytest.raises(FileNotFoundError):
