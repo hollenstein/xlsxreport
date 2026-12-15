@@ -4,9 +4,11 @@
 
 ### Added
 - The package now ships a `py.typed` marker, so type checkers use its type hints.
+- Added project links (repository, documentation, changelog, issues) to the package metadata.
 
 ### Changed
 - XlsxReport now requires Python 3.12 or higher.
+- The package description now says that XlsxReport works with any tabular data, not only mass spectrometry results.
 - Raised the minimum dependency versions to numpy 1.26.0, pandas 2.1.1 and pyyaml 6.0.1, the first releases that install on Python 3.12.
 - `xlsxreport.__version__` is now read from the installed package metadata.
 

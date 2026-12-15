@@ -1,7 +1,7 @@
 """
-XlsxReport is a Python package to automatically generate formatted excel reports
-from quantitative mass spectrometry result tables. YAML template files are used to
-describe how the content of a table should be formatted in the Excel report.
+XlsxReport is a Python package to automatically generate formatted Excel reports
+from tabular data. YAML template files are used to describe how the content of a
+table should be formatted in the Excel report.
 
 Exposes the following functions and classes:
     - get_template_path (function): Returns the path to a template file. Returns the

@@ -1,7 +1,7 @@
 [project]
 name = "xlsxreport"
 version = "0.1.1"
-description = "Automated generation of formatted excel reports from MS results"
+description = "Automated generation of formatted Excel reports from tabular data"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -24,6 +24,12 @@ dependencies = [
     "pyyaml >= 6.0.1",
     "xlsxwriter >= 3.1.2",
 ]
+
+[project.urls]
+Homepage = "https://github.com/hollenstein/xlsxreport"
+Documentation = "https://github.com/hollenstein/xlsxreport/blob/main/DOCUMENTATION.md"
+Changelog = "https://github.com/hollenstein/xlsxreport/blob/main/CHANGELOG.md"
+Issues = "https://github.com/hollenstein/xlsxreport/issues"
 
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14.0"]
