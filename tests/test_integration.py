@@ -65,13 +65,9 @@ class TestCorrectCreationOfFormattedExcelFile:
                         assert str(cell1.fill) == str(cell2.fill)
                         assert str(cell1.alignment) == str(cell2.alignment)
 
-            # Compare the conditional formatting rules
+            # Compare the conditional formatting rules by cell range, because the order
+            # of the ranges in the file depends on the xlsxwriter version
             for sheet1, sheet2 in zip(wb1, wb2, strict=True):
-                for rule1, rule2 in zip(
-                    sheet1.conditional_formatting._cf_rules,
-                    sheet2.conditional_formatting._cf_rules,
-                    strict=True,
-                ):
-                    assert rule1.cells == rule2.cells
-                    for cfrule1, cfrul2 in zip(rule1.rules, rule2.rules, strict=True):
-                        assert str(cfrule1) == str(cfrul2)
+                rules1 = {str(cf.cells): [str(r) for r in cf.rules] for cf in sheet1.conditional_formatting}
+                rules2 = {str(cf.cells): [str(r) for r in cf.rules] for cf in sheet2.conditional_formatting}
+                assert rules1 == rules2

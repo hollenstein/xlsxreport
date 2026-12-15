@@ -406,10 +406,16 @@ class TestSectionWriter_GetXlsxFormat:
         self.writer = writer.SectionWriter(Workbook())
         self.format_description = {"bold": True, "font_color": "#FF0000"}
 
-    def test_xlsx_format_with_correct_properties_is_returned(self):
-        xlsx_format = self.writer.get_xlsx_format(self.format_description)
-        assert xlsx_format.bold is True
-        assert xlsx_format.font_color == "#FF0000"
+    def test_xlsx_format_with_correct_properties_is_written(self):
+        buffer = BytesIO()
+        workbook = Workbook(buffer)
+        xlsx_format = writer.SectionWriter(workbook).get_xlsx_format(self.format_description)
+        workbook.add_worksheet().write("A1", "value", xlsx_format)
+        workbook.close()
+
+        cell = openpyxl.load_workbook(buffer).active["A1"]
+        assert cell.font.b is True
+        assert cell.font.color.rgb == "FFFF0000"
 
     def test_multiple_calls_return_same_object(self):
         xlsx_format_1 = self.writer.get_xlsx_format(self.format_description)
