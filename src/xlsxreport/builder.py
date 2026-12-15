@@ -58,7 +58,8 @@ class ReportBuilder:
     `build` method will create a workbook and add the report tabs. After building the
     report, the `close` method needs to be called to write the Excel file.
     Alternatively, the ReportBuilder can be used as a context manager, which will
-    automatically build and close the report when the context is exited.
+    automatically build and close the report when the context is exited. If an
+    exception is raised inside the context, no Excel file is written.
     """
 
     workbook: xlsxwriter.Workbook | None
@@ -87,6 +88,8 @@ class ReportBuilder:
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+        if exc_type is not None:
+            return
         self.build()
         self.close()
 
@@ -133,7 +136,7 @@ class ReportBuilder:
         self.workbook.close()
 
         self._report_built = False
-        self._workbook = None
+        self.workbook = None
 
     def add_report_table(
         self,

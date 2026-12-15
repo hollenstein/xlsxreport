@@ -15,6 +15,8 @@
 ### Fixes
 - Importing XlsxReport no longer raises a `SyntaxWarning` about an invalid escape sequence.
 - Loading or validating a template file no longer leaves the file open.
+- `ReportBuilder` no longer writes an incomplete Excel file when an exception is raised inside its `with` block.
+- `ReportBuilder.close` now resets `ReportBuilder.workbook` to `None`.
 
 ### Internal
 - Manage the project with uv, with pinned dev tools in a dependency group and a committed lock file.
