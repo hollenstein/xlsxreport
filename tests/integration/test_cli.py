@@ -50,6 +50,23 @@ class TestCompileCommand:
         invoke("compile", table, TEMPLATE, *options)
         assert read_report(table.parent / report_name)[0] == ["Report"]
 
+    def test_outpath_writes_new_file_in_another_directory(self, table, tmp_path):
+        out_dir = tmp_path / "out"
+        out_dir.mkdir()
+        outpath = out_dir / "custom.xlsx"
+        invoke("compile", table, TEMPLATE, "--outpath", outpath)
+        assert read_report(outpath)[0] == ["Report"]
+
+    def test_outpath_in_missing_directory_fails_with_message(self, table, tmp_path):
+        missing_dir = tmp_path / "missing"
+        result = CliRunner().invoke(
+            cli,
+            ["compile", str(table), str(TEMPLATE), "--outpath", str(missing_dir / "custom.xlsx")],
+            catch_exceptions=False,
+        )
+        assert result.exit_code != 0
+        assert "Output directory does not exist" in result.output
+
     def test_sep_option_reads_a_comma_separated_file(self, tmp_path):
         csv_table = tmp_path / "table.csv"
         pd.read_csv(TABLE, sep="\t").to_csv(csv_table, index=False)

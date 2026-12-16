@@ -34,7 +34,7 @@ PATH_COLOR = "yellow"
 @click.argument("template")
 @click.option("-o", "--outfile", help=HELP["outfile"])
 @click.option(
-    "--outpath", type=click.Path(exists=True, writable=True), help=HELP["outpath"]
+    "--outpath", type=click.Path(dir_okay=False, writable=True), help=HELP["outpath"]
 )
 @click.option("-s", "--sep", default="\t", help=HELP["sep"])
 @click.option("-r", "--reveal", is_flag=True, default=False, help=HELP["reveal"])
@@ -46,6 +46,11 @@ def compile_excel_command(infile, template, outfile, outpath, sep, reveal) -> No
     default templates bundled with the package.
     """
     report_path = _get_report_output_path(infile, outfile, outpath)
+    report_parent = pathlib.Path(report_path).parent
+    if not report_parent.is_dir():
+        raise click.ClickException(
+            f"Output directory does not exist: {_format_filename(str(report_parent))}"
+        )
     try:
         template_path = get_template_path(template)
     except FileNotFoundError as error:
