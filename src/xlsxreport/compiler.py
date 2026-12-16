@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import warnings
 from collections.abc import Iterable, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -332,6 +333,10 @@ def prepare_compiled_sections(
     sections. Sections with columns but without rows are kept. Finally, the borders of
     sections with "border" are added to their first and last remaining column.
 
+    Emits a `UserWarning` for each undefined format or conditional format name
+    referenced by a template section, and if no template section matches any column in
+    the table.
+
     Args:
         table_template: The template describing how table sections should be generated.
         table: The table to compile the sections from.
@@ -339,7 +344,23 @@ def prepare_compiled_sections(
     Returns:
         A list of compiled table sections that contain at least one column.
     """
+    _warn_undefined_formats(table_template)
     compiled_sections = compile_sections(table_template, table)
+    if not any(section.data.shape[1] > 0 for section in compiled_sections):
+        section_count = len(table_template.sections)
+        if section_count == 0:
+            message = (
+                "The template defines no sections, so no columns were matched. "
+                "Add at least one section to the template."
+            )
+        else:
+            section_word = "section" if section_count == 1 else "sections"
+            message = (
+                f"None of the template's {section_count} {section_word} matched any "
+                "column in the table. Check that the template matches the table's "
+                "column names."
+            )
+        warnings.warn(message, UserWarning, stacklevel=2)
     if table_template.settings["append_remaining_columns"]:
         remaining_section = compile_remaining_column_section(
             table_template, compiled_sections, table
@@ -960,6 +981,43 @@ def eval_section_conditional_format(
     section_format_name = section_template.get("conditional_format", None)
     section_conditional_format = dict(format_templates.get(section_format_name, {}))
     return section_conditional_format
+
+
+def _warn_undefined_formats(table_template: TableTemplate) -> None:
+    """Warn about format and conditional format names missing from the template."""
+    for section_name, section in table_template.sections.items():
+        section_template = section.to_dict()
+
+        format_names: list[str] = []
+        if (section_format := section_template.get("format")) is not None:
+            format_names.append(section_format)
+        format_names.extend(section_template.get("column_format", {}).values())
+        for name in dict.fromkeys(format_names):
+            if name not in table_template.formats:
+                warnings.warn(
+                    f"Section {section_name!r} uses undefined format {name!r}; "
+                    f"falling back to the default format. Define {name!r} in the "
+                    "template's 'formats' or fix the name.",
+                    UserWarning,
+                    stacklevel=3,
+                )
+
+        conditional_names: list[str] = []
+        if (section_cond := section_template.get("conditional_format")) is not None:
+            conditional_names.append(section_cond)
+        conditional_names.extend(
+            section_template.get("column_conditional_format", {}).values()
+        )
+        for name in dict.fromkeys(conditional_names):
+            if name not in table_template.conditional_formats:
+                warnings.warn(
+                    f"Section {section_name!r} uses undefined conditional format "
+                    f"{name!r}; no conditional format will be applied. Define "
+                    f"{name!r} in the template's 'conditional_formats' or fix the "
+                    "name.",
+                    UserWarning,
+                    stacklevel=3,
+                )
 
 
 def _intensities_in_logspace(data: pd.DataFrame | np.ndarray | Iterable) -> np.bool_:

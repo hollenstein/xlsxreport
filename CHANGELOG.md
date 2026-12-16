@@ -21,6 +21,7 @@
 - Comparison sections now apply `column_format`, which they ignored before. `column_format` and `column_conditional_format` now apply to the columns of the comparison type that their key names exactly; before, `column_conditional_format` applied to every column whose name contained the key, so with the keys `Adjusted P-value` and `P-value`, in this order, both columns got the format of `P-value`.
 - Sections with `border` now keep their left and right borders when `remove_duplicate_columns` removes their first or last column; the borders are added to the first and last column that remains.
 - Compiling with `append_remaining_columns` no longer fails on templates without `formats` and no longer modifies `template.formats`.
+- Compiling a table now emits a `UserWarning` for undefined format or conditional format names in any template section, and when no template section matches any column of the table.
 
 ### Internal
 - Manage the project with uv, with pinned dev tools in a dependency group and a committed lock file.

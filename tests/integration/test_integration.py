@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from importlib.resources import as_file, files
 from pathlib import Path
 
 import openpyxl
@@ -36,6 +37,19 @@ class TestTestData:
             if not compiled_sections or any(compiled.data.shape[1] == 0 for compiled in compiled_sections):
                 sections_without_columns.append(name)
         assert sections_without_columns == []
+
+
+class TestBundledTemplates:
+    @pytest.mark.parametrize(
+        "template_name, matching_column",
+        [("maxquant.yaml", "Majority protein IDs"), ("fragpipe.yaml", "Protein")],
+    )
+    def test_bundled_template_compiles_without_warnings(self, template_name, matching_column):
+        with as_file(files("xlsxreport") / "default_templates" / template_name) as template_path:
+            template = TableTemplate.load(template_path)
+        table = pd.DataFrame({matching_column: ["P1"]})
+        compiled = prepare_compiled_sections(template, table)
+        assert len(compiled) == 1
 
 
 class TestReportBuilder:

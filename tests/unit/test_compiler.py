@@ -773,6 +773,60 @@ class TestPrepareCompiledSections:
         for formats in (section.column_formats, section.header_formats):
             assert {c: (f.get("left"), f.get("right")) for c, f in formats.items()} == expected_borders
 
+    @pytest.mark.parametrize(
+        "section_params, format_name",
+        [
+            ({"columns": ["Column 1"], "format": "missing_fmt"}, "missing_fmt"),
+            ({"columns": ["Column 1"], "column_format": {"Column 1": "missing_fmt"}}, "missing_fmt"),
+            ({"columns": ["Column 1"], "conditional_format": "missing_cond"}, "missing_cond"),
+            ({"columns": ["Column 1"], "column_conditional_format": {"Column 1": "missing_cond"}}, "missing_cond"),
+            ({"tag": " vs ", "columns": ["P"], "column_format": {"P": "missing_fmt"}}, "missing_fmt"),
+        ],
+    )
+    def test_warns_about_undefined_format_names(self, section_params, format_name):
+        template = TableTemplate(sections={"My section": section_params})
+        table = pd.DataFrame({"Column 1": [1], "P ex1 vs ex2": [1], "P ex1 vs ex3": [2]})
+        with pytest.warns(UserWarning, match="My section") as record:
+            compiler.prepare_compiled_sections(template, table)
+        assert len(record) == 1
+        assert format_name in str(record[0].message)
+
+    def test_warns_once_per_section_and_undefined_format_even_if_section_matches_no_columns(self):
+        template = TableTemplate(
+            sections={
+                "Matched": {"columns": ["Column 1"]},
+                "Unmatched": {
+                    "columns": ["Missing"],
+                    "format": "missing_fmt",
+                    "column_format": {"Missing": "missing_fmt"},
+                },
+            }
+        )
+        table = pd.DataFrame({"Column 1": [1]})
+        with pytest.warns(UserWarning, match="Unmatched") as record:
+            compiler.prepare_compiled_sections(template, table)
+        assert len(record) == 1
+        assert "missing_fmt" in str(record[0].message)
+
+    @pytest.mark.parametrize(
+        "sections, append_remaining, expected_match",
+        [
+            ({"S1": {"columns": ["Missing 1"]}, "S2": {"tag": "^Missing"}}, False, "2 sections"),
+            ({"S1": {"columns": ["Missing 1"]}, "S2": {"tag": "^Missing"}}, True, "2 sections"),
+            ({}, False, "no sections"),
+        ],
+    )
+    def test_warns_when_no_template_section_matches_any_column(self, sections, append_remaining, expected_match):
+        template = TableTemplate(
+            sections=sections,
+            settings={"append_remaining_columns": append_remaining},
+        )
+        table = pd.DataFrame({"Other": [1]})
+        with pytest.warns(UserWarning, match=expected_match) as record:
+            compiled = compiler.prepare_compiled_sections(template, table)
+        assert len(record) == 1
+        assert len(compiled) == (1 if append_remaining else 0)
+
 
 class TestCompileSection:
     def test_correctly_compiled_sections(
