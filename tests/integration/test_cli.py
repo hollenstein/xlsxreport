@@ -1,0 +1,90 @@
+from __future__ import annotations
+
+import shutil
+from importlib.resources import files
+from pathlib import Path
+
+import openpyxl
+import pandas as pd
+import pytest
+from click.testing import CliRunner
+
+import xlsxreport.appdir
+from xlsxreport.scripts.cli import cli
+
+TESTDATA = Path(__file__).parent / "testdata"
+TABLE = TESTDATA / "table.tsv"
+TEMPLATE = TESTDATA / "quantification_template.yaml"
+BUNDLED_TEMPLATES = ["fragpipe.yaml", "maxquant.yaml"]
+
+
+@pytest.fixture(autouse=True)
+def appdir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    appdir = tmp_path / "appdir"
+    monkeypatch.setattr(xlsxreport.appdir, "locate_appdir", lambda: str(appdir))
+    return appdir
+
+
+@pytest.fixture()
+def table(tmp_path: Path) -> Path:
+    return Path(shutil.copy(TABLE, tmp_path / TABLE.name))
+
+
+def invoke(*args: str | Path) -> str:
+    result = CliRunner().invoke(cli, [str(arg) for arg in args], catch_exceptions=False)
+    assert result.exit_code == 0, result.output
+    return result.output
+
+
+def read_report(path: Path) -> tuple[list[str], int]:
+    with open(path, "rb") as file:
+        workbook = openpyxl.load_workbook(file)
+    return workbook.sheetnames, workbook.active.max_column
+
+
+class TestCompileCommand:
+    @pytest.mark.parametrize(
+        "options, report_name",
+        [([], "table.report.xlsx"), (["-o", "custom.xlsx"], "custom.xlsx")],
+    )
+    def test_writes_report_sheet_in_the_input_directory(self, table, options, report_name):
+        invoke("compile", table, TEMPLATE, *options)
+        assert read_report(table.parent / report_name)[0] == ["Report"]
+
+    def test_sep_option_reads_a_comma_separated_file(self, tmp_path):
+        csv_table = tmp_path / "table.csv"
+        pd.read_csv(TABLE, sep="\t").to_csv(csv_table, index=False)
+        invoke("compile", csv_table, TEMPLATE, "-s", ",")
+        assert read_report(tmp_path / "table.report.xlsx") == (["Report"], 32)
+
+    def test_finds_template_by_name_in_the_appdir(self, table, appdir, monkeypatch):
+        appdir.mkdir()
+        shutil.copy(TEMPLATE, appdir)
+        monkeypatch.chdir(table.parent)
+        invoke("compile", table, TEMPLATE.name)
+        assert read_report(table.parent / "table.report.xlsx")[0] == ["Report"]
+
+
+class TestValidateCommand:
+    @pytest.mark.parametrize("template_name", BUNDLED_TEMPLATES)
+    def test_bundled_template_is_valid(self, template_name):
+        template_path = files("xlsxreport") / "default_templates" / template_name
+        assert "Template is valid" in invoke("validate", template_path)
+
+
+class TestAppdirCommand:
+    def test_prints_the_appdir(self, appdir):
+        appdir.mkdir()
+        assert invoke("appdir").strip() == appdir.as_posix()
+
+    def test_setup_copies_the_bundled_templates_into_an_empty_appdir(self, appdir):
+        invoke("appdir", "--setup")
+        assert sorted(path.name for path in appdir.iterdir()) == BUNDLED_TEMPLATES
+
+    @pytest.mark.parametrize("options, overwritten", [([], False), (["--overwrite"], True)])
+    def test_setup_overwrites_existing_templates_only_with_overwrite(self, appdir, options, overwritten):
+        appdir.mkdir()
+        edited_template = appdir / BUNDLED_TEMPLATES[0]
+        edited_template.write_text("edited", encoding="utf-8")
+        invoke("appdir", "--setup", *options)
+        assert (edited_template.read_text(encoding="utf-8") != "edited") == overwritten

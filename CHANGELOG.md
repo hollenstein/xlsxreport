@@ -28,6 +28,7 @@
 - Pytest now turns warnings into errors.
 - The integration tests compare written workbooks with golden workbooks through one shared helper, which also compares sheet names, cell types and the sheet layout (column widths, row heights, freeze panes, autofilter, merged cells, tab colors, hyperlinks) and names each difference. The script `scripts/regenerate_golden_files.py` regenerates the golden workbooks.
 - The golden test writes a whole report with `ReportBuilder` (table of contents, two template tabs and an `add_table` tab) from a small synthetic table and two templates that use every section type. This test data replaces the MaxQuant table and template of the old golden test.
+- Tests of the `compile`, `validate` and `appdir` commands, which redirect the app directory to a temporary folder.
 
 ## [0.1.1] - 2024-09-21
 
