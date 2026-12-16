@@ -51,6 +51,7 @@
 - The golden test writes a whole report with `ReportBuilder` (table of contents, two template tabs and an `add_table` tab) from a small synthetic table and two templates that use every section type. This test data replaces the MaxQuant table and template of the old golden test.
 - Tests of the `compile`, `validate` and `appdir` commands, which redirect the app directory to a temporary folder.
 - CI runs the tests against the built wheel instead of the source folder, so that files missing from the wheel fail the tests.
+- A release workflow publishes a release when a version tag is pushed: it checks the tag against the project version and the changelog, runs the CI checks, builds and smoke-tests the package, publishes it to PyPI and creates a GitHub release with the newest changelog entry.
 
 ## [0.1.1] - 2024-09-21
 
