@@ -85,7 +85,7 @@ class TestTableTemplate:
 
     @pytest.mark.parametrize(
         "content",
-        ['"Parser error', "['not a', 'dictrionary']", "sections: not a dictionary"],
+        ['"Parser error', "sections: [unclosed", "['not a', 'dictrionary']", "sections: not a dictionary"],
     )
     def test_loading_an_invalid_yaml_file_raises_a_value_error(self, content, tmp_path):
         yaml_path = create_yaml_from_string(tmp_path, content)

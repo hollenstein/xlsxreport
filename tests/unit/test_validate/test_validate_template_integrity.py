@@ -31,12 +31,17 @@ class TestValidateTemplateFileIntegrity:
 
 
 class TestValidateTemplateFileLoading:
-    def test_error_when_file_is_not_a_parsable_yaml_file(self, tmp_path):
-        content = '"Invalid syntax causes a parser error'
+    @pytest.mark.parametrize(
+        "content",
+        ['"Invalid syntax causes a scanner error', "sections: [unclosed"],
+    )
+    def test_error_when_file_is_not_a_parsable_yaml_file(self, content, tmp_path):
         yaml_path = _create_yaml_file(tmp_path, content)
         errors = validate.validate_template_file_loading(yaml_path)
         assert len(errors) == 1
+        assert errors[0].error_type == validate.ValidationErrorType.FILE_ERROR
         assert errors[0].error_level == validate.ErrorLevel.CRITICAL
+        assert "line 1" in errors[0].description
 
     def test_no_error_when_file_is_a_parsable_yaml_file(self, tmp_path):
         content = "Key1: Value1\nKey2: Value2"

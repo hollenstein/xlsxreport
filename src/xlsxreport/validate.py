@@ -18,7 +18,6 @@ from typing import Any
 import cerberus  # type: ignore
 import xlsxwriter  # type: ignore
 import yaml
-import yaml.scanner
 
 from xlsxreport.schemas import SETTINGS_SCHEMA, TEMPLATE_SCHEMA
 
@@ -197,8 +196,8 @@ def validate_template_file_loading(filepath: str) -> list[ValidationError]:
     try:
         with open(filepath, encoding="utf-8") as file:
             _ = yaml.safe_load(file)
-    except yaml.scanner.ScannerError:
-        description = f"invalid syntax, cannot parse file '{filepath}'"
+    except yaml.YAMLError as err:
+        description = f"invalid syntax, cannot parse file '{filepath}':\n{err}"
         error = ValidationError(
             ValidationErrorType.FILE_ERROR,
             ErrorLevel.CRITICAL,
@@ -206,10 +205,6 @@ def validate_template_file_loading(filepath: str) -> list[ValidationError]:
             description,
         )
         return [error]
-    except yaml.error.MarkedYAMLError as err:
-        raise NotImplementedError from err
-    except yaml.error.YAMLError as err:
-        raise NotImplementedError from err
 
     return []
 

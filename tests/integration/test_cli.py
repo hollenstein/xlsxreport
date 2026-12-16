@@ -86,6 +86,13 @@ class TestValidateCommand:
     def test_bundled_template_is_valid(self, template_name):
         assert "Template is valid" in invoke("validate", template_name)
 
+    def test_reports_yaml_syntax_error(self, tmp_path):
+        bad_template = tmp_path / "broken.yaml"
+        bad_template.write_text("sections: [unclosed", encoding="utf-8")
+        output = invoke("validate", bad_template)
+        assert "Error loading YAML file" in output
+        assert "line 1" in output
+
 
 class TestAppdirCommand:
     def test_prints_the_appdir(self, appdir):

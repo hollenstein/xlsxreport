@@ -24,6 +24,7 @@
 - Compiling a table now emits a `UserWarning` for undefined format or conditional format names in any template section, and when no template section matches any column of the table.
 - `get_template_path`, `xlsxreport compile`, and `xlsxreport validate` now fall back to the default templates bundled with the package when a template is not found at the given path or in the app directory, so bundled templates work without running `xlsxreport appdir --setup`.
 - `xlsxreport compile --outpath` now accepts a path to a new file instead of requiring the file to already exist.
+- Loading or validating a YAML template with syntax errors (such as an unclosed bracket) now reports the parser's error with line and column instead of raising `NotImplementedError`.
 
 ### Internal
 - Manage the project with uv, with pinned dev tools in a dependency group and a committed lock file.
