@@ -1,5 +1,4 @@
 from io import BytesIO
-from unittest.mock import MagicMock, call
 
 import openpyxl
 import pandas as pd
@@ -88,12 +87,14 @@ class TestSectionWriter_WriteSections:
         sheet = excel_manager.loaded_worksheet
         assert [cell.value for cell in list(sheet.rows)[start_row]] == self.headers
 
-    def test_all_section_values_are_written_to_the_correct_position(self):
+    @pytest.mark.parametrize("as_generator", [False, True])
+    def test_all_section_values_are_written_to_the_correct_position(self, as_generator):
+        sections = (section for section in self.compiled_sections) if as_generator else self.compiled_sections
         with ExcelWriteReadTestManager() as excel_manager:
             section_writer = writer.SectionWriter(excel_manager.workbook)
             section_writer.write_sections(
                 excel_manager.worksheet,
-                self.compiled_sections,
+                sections,
                 settings={"write_supheader": False},
             )
         sheet_columns = list(excel_manager.loaded_worksheet.columns)
@@ -187,71 +188,21 @@ class TestSectionWriter_WriteColumn_Integration:
 
 
 class TestSectionWriter_WriteColumn:
-    @pytest.fixture(autouse=True)
-    def _init_section_writer(self):
-        self.worksheet_mock = MagicMock(name="worksheet_mock")
-        self.section_writer = writer.SectionWriter(Workbook())
-
-    @pytest.fixture(autouse=True)
-    def _init_arguments_for_write_column(self):
-        self.args = {
-            "row": 1,
-            "column": 1,
-            "header": "Header name",
-            "values": [1, 2, 3],
-            "header_format": {"bold": True},
-            "values_format": {"bold": False},
-            "conditional_format": {"type": "cell"},
-            "column_width": 10,
-        }
-        self.header_row = self.args["row"]
-        self.data_row_start = self.args["row"] + 1
-        self.data_row_end = self.args["row"] + len(self.args["values"])
-
-    def test_write_column_called_with_correct_arguments_to_write_values(self):
-        self.section_writer._write_column(self.worksheet_mock, **self.args)
-        assert self.worksheet_mock.write_column.call_args == call(
-            self.data_row_start,
-            self.args["column"],
-            self.args["values"],
-            self.section_writer.get_xlsx_format(self.args["values_format"]),
-        )
-
-    def test_write_called_with_correct_arguments_to_write_header(self):
-        self.section_writer._write_column(self.worksheet_mock, **self.args)
-        assert self.worksheet_mock.write.call_args == call(
-            self.header_row,
-            self.args["column"],
-            self.args["header"],
-            self.section_writer.get_xlsx_format(self.args["header_format"]),
-        )
-
-    def test_set_column_pixels_called_with_correct_arguments(self):
-        self.section_writer._write_column(self.worksheet_mock, **self.args)
-        assert self.worksheet_mock.set_column_pixels.call_args == call(
-            self.args["column"], self.args["column"], self.args["column_width"]
-        )
-
-    def test_conditional_format_called_with_correct_arguments(self):
-        self.section_writer._write_column(self.worksheet_mock, **self.args)
-
-        assert self.worksheet_mock.conditional_format.call_args == call(
-            self.data_row_start,
-            self.args["column"],
-            self.data_row_end,
-            self.args["column"],
-            self.args["conditional_format"],
-        )
-
-    def test_conditional_format_not_called_when_conditionaL_format_is_empty(self):
-        self.args["conditional_format"] = {}
-        self.section_writer._write_column(self.worksheet_mock, **self.args)
-        self.worksheet_mock.conditional_format.assert_not_called()
-
-    def test_conditional_format_not_called_when_column_has_no_values(self):
-        self.args["values"] = []
-        self.section_writer._write_column(self.worksheet_mock, **self.args)
-        self.worksheet_mock.conditional_format.assert_not_called()
+    @pytest.mark.parametrize("values, conditional_format", [([1, 2], {}), ([], {"type": "2_color_scale"})])
+    def test_no_conditional_format_without_format_or_values(self, values, conditional_format):
+        with ExcelWriteReadTestManager() as excel_manager:
+            writer.SectionWriter(excel_manager.workbook)._write_column(
+                excel_manager.worksheet,
+                row=0,
+                column=0,
+                header="Header",
+                values=values,
+                header_format={},
+                values_format={},
+                conditional_format=conditional_format,
+                column_width=10,
+            )
+        assert len(list(excel_manager.loaded_worksheet.conditional_formatting)) == 0
 
 
 class TestSectionWriter_WriteSupheader_Integration:
@@ -361,54 +312,108 @@ class TestSectionWriter_WriteSection_Integration:
 
 
 class TestSectionWriter_WriteSection:
-    @pytest.fixture(autouse=True)
-    def _init_section_writer(self):
-        self.worksheet_mock = MagicMock(name="worksheet_mock")
-        self.section_writer = writer.SectionWriter(Workbook())
+    def _write_section(self, compiled_section, write_supheader=True):
+        with ExcelWriteReadTestManager() as excel_manager:
+            writer.SectionWriter(excel_manager.workbook)._write_section(
+                excel_manager.worksheet, compiled_section, 0, 0, write_supheader
+            )
+        return excel_manager.loaded_worksheet
 
-    @pytest.mark.parametrize("write_supheader", [True, False])
-    def test_conditional_format_called_with_correct_arguments(self, compiled_section, write_supheader):  # fmt: skip
-        compiled_section.section_conditional_format = {"bold": True}
+    @pytest.mark.parametrize("write_supheader, expected_range", [(True, "A3:B5"), (False, "A2:B4")])
+    def test_section_conditional_format_covers_the_values(self, compiled_section, write_supheader, expected_range):
+        compiled_section.section_conditional_format = {"type": "2_color_scale"}
+        worksheet = self._write_section(compiled_section, write_supheader)
+        assert [str(cf.sqref) for cf in worksheet.conditional_formatting] == [expected_range]
 
-        self.section_writer._write_section(
-            self.worksheet_mock,
-            compiled_section,
-            start_row=0,
-            start_column=0,
-            write_supheader=write_supheader,
+    @pytest.mark.parametrize("conditional_format, num_rows", [({}, 3), ({"type": "2_color_scale"}, 0)])
+    def test_no_section_conditional_format_without_format_or_rows(self, compiled_section, conditional_format, num_rows):
+        compiled_section.data = compiled_section.data.iloc[:num_rows]
+        compiled_section.section_conditional_format = conditional_format
+        worksheet = self._write_section(compiled_section)
+        assert len(list(worksheet.conditional_formatting)) == 0
+
+    @pytest.mark.parametrize("hide_section", [True, False])
+    def test_hide_section_hides_and_groups_the_columns(self, compiled_section, hide_section):
+        compiled_section.hide_section = hide_section
+        worksheet = self._write_section(compiled_section)
+        dimension = worksheet.column_dimensions["A"]
+        assert (dimension.min, dimension.max) == (1, 2)
+        assert (dimension.hidden, dimension.outline_level) == ((True, 1) if hide_section else (False, 0))
+
+
+class TestSectionWriter_CellValues:
+    def _write(self, data, **kwargs):
+        section = compiler.CompiledSection(data=data, column_formats={c: {"num_format": "0.00"} for c in data})
+        with ExcelWriteReadTestManager() as excel_manager:
+            writer.SectionWriter(excel_manager.workbook).write_sections(excel_manager.worksheet, [section], **kwargs)
+        return excel_manager.loaded_worksheet
+
+    @pytest.mark.parametrize("text", ["=1+1", "http://example.com", "mailto:a@b.org", "{=SUM(A1:A2)}", "@value"])
+    def test_text_is_written_as_text(self, text):
+        worksheet = self._write(pd.DataFrame({"Column": [text]}))
+        assert (worksheet["A2"].value, worksheet["A2"].data_type, worksheet["A2"].hyperlink) == (text, "s", None)
+
+    def test_missing_value_is_a_blank_cell_with_the_column_format(self):
+        worksheet = self._write(pd.DataFrame({"Column": ["", "a"]}))
+        assert (worksheet["A2"].value, worksheet["A2"].number_format) == (None, "0.00")
+
+    @pytest.mark.parametrize("text", ["a" * 32_767, "\U0001f600" * 16_383 + "a"], ids=["ascii", "emoji"])
+    def test_string_at_the_excel_limit_is_written_in_full(self, text):
+        worksheet = self._write(pd.DataFrame({"Column": [text, "a"]}))
+        assert [worksheet["A2"].value, worksheet["A3"].value] == [text, "a"]
+
+    @pytest.mark.parametrize("text", ["a" * 32_768, "\U0001f600" * 16_384], ids=["ascii", "emoji"])
+    def test_too_long_string_raises_value_error(self, text):
+        with pytest.raises(ValueError, match=r"A3.*'Column'.*'Worksheet'.*32,768"):
+            self._write(pd.DataFrame({"Column": ["a", text]}))
+
+    def test_value_of_unsupported_type_raises_type_error_naming_the_column(self):
+        with pytest.raises(TypeError, match=r"A2.*'Column'.*'Worksheet'"):
+            self._write(pd.DataFrame({"Column": [[1, 2]]}))
+
+    @pytest.mark.parametrize(
+        "start_row, start_column, fits, named",
+        [
+            (writer.EXCEL_MAX_ROWS - 3, 0, True, ""),
+            (writer.EXCEL_MAX_ROWS - 2, 0, False, "'Worksheet'"),
+            (0, writer.EXCEL_MAX_COLUMNS - 2, True, ""),
+            (0, writer.EXCEL_MAX_COLUMNS - 1, False, "'Worksheet'.*'Column 2'"),
+        ],
+    )
+    def test_table_beyond_the_sheet_limits_raises_value_error_before_writing(
+        self, start_row, start_column, fits, named
+    ):
+        data = pd.DataFrame({"Column 1": [1, 2], "Column 2": [3, 4]})
+        if fits:
+            self._write(data, start_row=start_row, start_column=start_column)
+            return
+        with pytest.raises(ValueError, match=named):
+            with ExcelWriteReadTestManager() as excel_manager:
+                section_writer = writer.SectionWriter(excel_manager.workbook)
+                section = compiler.CompiledSection(data=data)
+                section_writer.write_sections(
+                    excel_manager.worksheet, [section], start_row=start_row, start_column=start_column
+                )
+        assert excel_manager.loaded_worksheet.calculate_dimension() == "A1:A1"
+        assert excel_manager.loaded_worksheet["A1"].value is None
+
+    def test_supheader_and_header_starting_with_equals_sign_are_written_as_text(self):
+        section = compiler.CompiledSection(
+            data=pd.DataFrame({"Column 1": [1], "Column 2": [2]}),
+            headers={"Column 1": "=H1", "Column 2": "=H2"},
+            supheader="=S",
         )
-
-        rows, cols = compiled_section.data.shape
-        data_start_row = 2 if write_supheader else 1
-        data_end_row = data_start_row + rows - 1
-        self.worksheet_mock.conditional_format.assert_called_once_with(
-            data_start_row, 0, data_end_row, cols - 1, {"bold": True}
-        )
-
-    def test_conditional_format_not_called_when_conditionaL_format_is_empty(self, compiled_section):  # fmt: skip
-        compiled_section.section_conditional_format = {}
-        self.section_writer._write_section(self.worksheet_mock, compiled_section, 0, 0, True)  # fmt: skip
-        self.worksheet_mock.conditional_format.assert_not_called()
-
-    def test_section_conditional_format_not_called_when_section_has_no_rows(self, compiled_section):
-        compiled_section.data = compiled_section.data.iloc[:0]
-        compiled_section.section_conditional_format = {"bold": True}
-        self.section_writer._write_section(self.worksheet_mock, compiled_section, 0, 0, True)  # fmt: skip
-        self.worksheet_mock.conditional_format.assert_not_called()
-
-    def test_set_column_not_called_when_hide_section_is_false(self, compiled_section):
-        compiled_section.hide_section = False
-        self.section_writer._write_section(self.worksheet_mock, compiled_section, 0, 0, True)  # fmt: skip
-        self.worksheet_mock.set_column.assert_not_called()
-
-    def test_set_column_called_correctly_when_hide_section_is_false(self, compiled_section):  # fmt: skip
-        compiled_section.hide_section = True
-        self.section_writer._write_section(self.worksheet_mock, compiled_section, 0, 0, True)  # fmt: skip
-        self.worksheet_mock.set_column.assert_called_once_with(
-            0,
-            compiled_section.data.shape[1] - 1,
-            options={"level": 1, "collapsed": True, "hidden": True},  # fmt: skip
-        )
+        with ExcelWriteReadTestManager() as excel_manager:
+            writer.SectionWriter(excel_manager.workbook).write_sections(
+                excel_manager.worksheet, [section], settings={"write_supheader": True}
+            )
+        worksheet = excel_manager.loaded_worksheet
+        assert [(cell.value, cell.data_type) for cell in worksheet[1][:1] + worksheet[2]] == [
+            ("=S", "s"),
+            ("=H1", "s"),
+            ("=H2", "s"),
+        ]
+        assert [str(cell_range) for cell_range in worksheet.merged_cells.ranges] == ["A1:B1"]
 
 
 class TestSectionWriter_GetXlsxFormat:

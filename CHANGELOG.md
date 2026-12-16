@@ -29,6 +29,10 @@
 - Links in the table of contents to a tab whose name contains an apostrophe now open that tab.
 - Tab descriptions in the table of contents are always written as text; a description starting with `=` no longer becomes a formula.
 - An error raised while `ReportBuilder.build` writes a tab, or sets an invalid tab color, now names that tab in a note on the exception.
+- Text in a table, its headers and supheaders is always written as text: a value starting with `=` no longer becomes a formula, and a value starting with `http://`, `https://`, `ftp://`, `mailto:` or `file://` is no longer turned into a link.
+- A value that Excel can't hold no longer cuts the report silently. A string longer than the 32,767 characters of an Excel cell was truncated and the rest of its column was left empty; it now raises a `ValueError` that names the worksheet, the column and the cell. A value of an unsupported type, such as a list, raises a `TypeError` with the same details.
+- A table with more rows or columns than an Excel worksheet holds now raises a `ValueError` before anything is written, instead of being cut off.
+- `xlsxreport compile` no longer writes a report file when creating the report fails; an error now also names the tab.
 
 ### Internal
 - Manage the project with uv, with pinned dev tools in a dependency group and a committed lock file.

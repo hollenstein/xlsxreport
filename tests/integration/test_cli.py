@@ -73,6 +73,14 @@ class TestCompileCommand:
         invoke("compile", csv_table, TEMPLATE, "-s", ",")
         assert read_report(tmp_path / "table.report.xlsx") == (["Report"], 32)
 
+    def test_no_report_file_is_written_when_writing_the_report_fails(self, tmp_path):
+        long_table = tmp_path / "table.tsv"
+        pd.DataFrame({"Protein ID": ["a" * 32_768]}).to_csv(long_table, sep="\t", index=False)
+        result = CliRunner().invoke(cli, ["compile", str(long_table), str(TEMPLATE)])
+        assert isinstance(result.exception, ValueError)
+        assert any("'Report'" in note for note in result.exception.__notes__)
+        assert not (tmp_path / "table.report.xlsx").exists()
+
     def test_finds_template_by_name_in_the_appdir(self, table, appdir, monkeypatch):
         appdir.mkdir()
         shutil.copy(TEMPLATE, appdir)

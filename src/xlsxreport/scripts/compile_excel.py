@@ -6,14 +6,8 @@ import warnings
 
 import click
 import pandas as pd
-import xlsxwriter  # type: ignore
 
-from xlsxreport import (
-    SectionWriter,
-    TableTemplate,
-    get_template_path,
-    prepare_compiled_sections,
-)
+from xlsxreport import ReportBuilder, TableTemplate, get_template_path
 
 HELP = {
     "outfile": (
@@ -73,6 +67,9 @@ def compile_excel_command(infile, template, outfile, outpath, sep, reveal) -> No
 def compile_excel(infile: str, template: str, outpath: str, sep: str = "\t") -> None:
     """Creates a formatted Excel report from a csv infile and a table template file.
 
+    The report file is written only if the whole report could be created; after an
+    error, no file is written.
+
     Args:
         infile: Path to the input csv file.
         template: Path to the formatting template file.
@@ -84,13 +81,8 @@ def compile_excel(infile: str, template: str, outpath: str, sep: str = "\t") -> 
         table = pd.read_csv(infile, sep=sep)
 
     table_template = TableTemplate.load(template)
-    compiled_sections = prepare_compiled_sections(table_template, table)
-    with xlsxwriter.Workbook(outpath) as workbook:
-        worksheet = workbook.add_worksheet("Report")
-        section_writer = SectionWriter(workbook)
-        section_writer.write_sections(
-            worksheet, compiled_sections, settings=table_template.settings
-        )
+    with ReportBuilder(outpath) as builder:
+        builder.add_report_table(table, table_template, "Report")
 
 
 def _get_report_output_path(infile: str, outfile: str, outpath: str) -> str:

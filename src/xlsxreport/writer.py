@@ -9,6 +9,11 @@ from typing import Protocol
 import pandas as pd
 import xlsxwriter.format  # type: ignore
 import xlsxwriter.worksheet  # type: ignore
+from xlsxwriter.utility import xl_col_to_name, xl_rowcol_to_cell  # type: ignore
+
+EXCEL_MAX_ROWS = 1_048_576
+EXCEL_MAX_COLUMNS = 16_384
+EXCEL_MAX_STRING_LENGTH = 32_767
 
 
 class CompiledSection(Protocol):
@@ -57,6 +62,10 @@ class SectionWriter:
     ) -> None:
         """Write a list of `CompiledSection`s to the `worksheet` in an Excel file.
 
+        Strings are always written as text, also when they start with `'='` or look
+        like a URL. An empty string `''` is written as a blank cell. Other values are
+        written with the cell type that matches their Python type.
+
         Args:
             worksheet: The Excel worksheet to write to.
             sections: A list of `CompiledSection`s that will be written as a
@@ -69,7 +78,16 @@ class SectionWriter:
             start_column: The column in the Excel worksheet to start writing the
                 sections at. The first column as seen in Excel starts at 0. The default
                 is 0.
+
+        Raises:
+            ValueError: If the sections don't fit into an Excel worksheet, which has
+                1,048,576 rows and 16,384 columns. Nothing is written in this case.
+            ValueError: If a string is longer than the 32,767 characters that an
+                Excel cell can hold.
+            TypeError: If a value has a type that can't be written to an Excel cell,
+                for example a list.
         """
+        sections = list(sections)
         settings = settings if settings is not None else {}
         write_supheader: bool = settings.get("write_supheader", False)
         supheader_height: float = settings.get("supheader_height", 20)
@@ -82,6 +100,7 @@ class SectionWriter:
         if write_supheader:
             header_row += 1
             values_row += 1
+        _check_sheet_limits(worksheet, sections, values_row, start_column)
         next_column = start_column
         last_value_row = start_row
 
@@ -102,7 +121,7 @@ class SectionWriter:
         worksheet.set_row_pixels(header_row, header_height)
         if freeze_cols > 0:
             worksheet.freeze_panes(values_row, start_column + freeze_cols)
-        if add_autofiler:
+        if add_autofiler and next_column > start_column:
             worksheet.autofilter(
                 header_row,
                 start_column,
@@ -176,11 +195,13 @@ class SectionWriter:
             return
         if num_columns > 1:
             last_column = column + num_columns - 1
-            worksheet.merge_range(
-                row, column, row, last_column, supheader, supheader_xlsx_format
+            # merge_range() would turn a supheader starting with "=" into a formula,
+            # so merge an empty range and write the supheader as text afterwards.
+            return_code = worksheet.merge_range(
+                row, column, row, last_column, "", supheader_xlsx_format
             )
-        else:
-            worksheet.write(row, column, supheader, supheader_xlsx_format)
+            _check_return_code(return_code, worksheet, row, column, supheader)
+        _write_cell(worksheet, row, column, supheader, supheader_xlsx_format, supheader)
 
     def _write_column(
         self,
@@ -197,8 +218,9 @@ class SectionWriter:
         """Write a column to the workbook."""
         header_xlsx_format = self.get_xlsx_format(header_format)
         values_xlsx_format = self.get_xlsx_format(values_format)
-        worksheet.write(row, column, header, header_xlsx_format)
-        worksheet.write_column(row + 1, column, values, values_xlsx_format)
+        _write_cell(worksheet, row, column, header, header_xlsx_format, header)
+        for value_row, value in enumerate(values, start=row + 1):
+            _write_cell(worksheet, value_row, column, value, values_xlsx_format, header)
         worksheet.set_column_pixels(column, column, column_width)
         if conditional_format and len(values) > 0:
             worksheet.conditional_format(
@@ -226,6 +248,109 @@ class SectionWriter:
                 xlsx_format = self.workbook.add_format({})
             self._xlsxwriter_formats[_hash] = xlsx_format
         return self._xlsxwriter_formats[_hash]
+
+
+def _check_sheet_limits(
+    worksheet: xlsxwriter.worksheet.Worksheet,
+    sections: list[CompiledSection],
+    values_row: int,
+    start_column: int,
+) -> None:
+    """Raise a `ValueError` if the sections don't fit into an Excel worksheet."""
+    num_rows = max((section.data.shape[0] for section in sections), default=0)
+    if values_row + num_rows > EXCEL_MAX_ROWS:
+        raise ValueError(
+            f"The table for worksheet {worksheet.get_name()!r} has {num_rows:,} rows "
+            f"of values, which start in row {values_row + 1:,} below the header rows, "
+            f"but an Excel worksheet has only {EXCEL_MAX_ROWS:,} rows. Remove rows "
+            "from the table, or split it into several tables."
+        )
+    column = start_column
+    for section in sections:
+        for header_column in section.data.columns:
+            if column >= EXCEL_MAX_COLUMNS:
+                num_columns = sum(other.data.shape[1] for other in sections)
+                raise ValueError(
+                    f"The table for worksheet {worksheet.get_name()!r} has "
+                    f"{num_columns:,} columns and starts in column "
+                    f"{xl_col_to_name(start_column)}, but an Excel worksheet has only "
+                    f"{EXCEL_MAX_COLUMNS:,} columns; column "
+                    f"{section.headers[header_column]!r} and the columns after it "
+                    "don't fit. Remove columns from the table or the template."
+                )
+            column += 1
+
+
+def _write_cell(
+    worksheet: xlsxwriter.worksheet.Worksheet,
+    row: int,
+    column: int,
+    value: object,
+    cell_format: xlsxwriter.format.Format,
+    header: object,
+) -> None:
+    """Write a value to a cell, with strings always as text and `''` as a blank cell.
+
+    `header` is the header of the column, used only in error messages.
+    """
+    if isinstance(value, str):
+        if value == "":
+            return_code = worksheet.write_blank(row, column, None, cell_format)
+        else:
+            _check_string_length(worksheet, row, column, value, header)
+            return_code = worksheet.write_string(row, column, value, cell_format)
+    else:
+        try:
+            return_code = worksheet.write(row, column, value, cell_format)
+        except TypeError as error:
+            raise TypeError(
+                f"The value in cell {xl_rowcol_to_cell(row, column)} of column "
+                f"{header!r} on worksheet {worksheet.get_name()!r} has the type "
+                f"{type(value).__name__!r}, which can't be written to an Excel cell "
+                f"({error}). Convert the column to text or numbers before writing it."
+            ) from error
+    _check_return_code(return_code, worksheet, row, column, header)
+
+
+def _check_string_length(
+    worksheet: xlsxwriter.worksheet.Worksheet,
+    row: int,
+    column: int,
+    value: str,
+    header: object,
+) -> None:
+    """Raise a `ValueError` if a string is too long for an Excel cell.
+
+    Excel counts the length of a string in UTF-16 code units, so a character outside
+    the Basic Multilingual Plane, such as an emoji, counts twice.
+    """
+    if len(value) <= EXCEL_MAX_STRING_LENGTH // 2:
+        return
+    length = len(value.encode("utf-16-le")) // 2
+    if length > EXCEL_MAX_STRING_LENGTH:
+        raise ValueError(
+            f"The value in cell {xl_rowcol_to_cell(row, column)} (row {row + 1:,}) "
+            f"of column {header!r} on worksheet {worksheet.get_name()!r} is "
+            f"{length:,} characters long, but an Excel cell holds at most "
+            f"{EXCEL_MAX_STRING_LENGTH:,} characters. Shorten the values of this "
+            "column, or remove the column from the report."
+        )
+
+
+def _check_return_code(
+    return_code: int,
+    worksheet: xlsxwriter.worksheet.Worksheet,
+    row: int,
+    column: int,
+    header: object,
+) -> None:
+    """Raise a `ValueError` if xlsxwriter reports that it couldn't write a cell."""
+    if return_code != 0:
+        raise ValueError(
+            f"Writing cell {xl_rowcol_to_cell(row, column)} of column {header!r} on "
+            f"worksheet {worksheet.get_name()!r} failed (xlsxwriter return code "
+            f"{return_code})."
+        )
 
 
 def _hashable_from_dict(format_description: dict[str, float | str | bool]):
