@@ -322,13 +322,6 @@ def test_eval_comparison_group_supheader(replace_comparison_tag, expected_suphea
     assert supheader == expected_supheader
 
 
-def test_eval_comparison_group_conditional_format_names():
-    columns = ["P ex1 vs ex2", "A ex1 vs ex2", "C ex1 vs ex2"]
-    section_template = {"column_conditional_format": {"P": "cond_1", "A": "cond_2"}}
-    col_conditionals = compiler.eval_comparison_group_conditional_format_names(columns, section_template)  # fmt: skip
-    assert col_conditionals == {"P ex1 vs ex2": "cond_1", "A ex1 vs ex2": "cond_2"}
-
-
 class TestEvalTagSampleHeaders:
     def test_with_remove_tag(self):
         section_template = {"tag": "Tag", "remove_tag": True}
@@ -695,6 +688,33 @@ class TestComparisonSectionCompiler:
         }
         observed_column_conditional_formats = compiled_sections[0].column_conditional_formats  # fmt: skip
         assert observed_column_conditional_formats == expected_column_conditional_formats  # fmt: skip
+
+    def test_column_formats_are_applied_by_comparison_type(self, table_template):
+        table = pd.DataFrame(columns=["P-value ex1 vs ex2", "Adjusted P-value ex1 vs ex2"])
+        section_template = {
+            "tag": " vs ",
+            "columns": ["P-value", "Adjusted P-value"],
+            "column_format": {"Adjusted P-value": "str", "P-value": "float"},
+            "column_conditional_format": {"Adjusted P-value": "cond_2", "P-value": "cond_1"},
+        }
+        compiled_section = self.section_compiler.compile(section_template, table)[0]
+        assert compiled_section.column_formats == {
+            "P-value ex1 vs ex2": table_template.formats["float"],
+            "Adjusted P-value ex1 vs ex2": table_template.formats["str"],
+        }
+        assert compiled_section.column_conditional_formats == {
+            "P-value ex1 vs ex2": table_template.conditional_formats["cond_1"],
+            "Adjusted P-value ex1 vs ex2": table_template.conditional_formats["cond_2"],
+        }
+
+    def test_without_column_formats_every_column_gets_the_section_format(self, table_template):
+        section_template = {"tag": " vs ", "columns": ["P", "A"], "format": "float"}
+        compiled_section = self.section_compiler.compile(section_template, self.table)[0]
+        assert compiled_section.column_formats == {
+            "P ex1 vs ex2": table_template.formats["float"],
+            "A ex1 vs ex2": table_template.formats["float"],
+        }
+        assert compiled_section.column_conditional_formats == {"P ex1 vs ex2": {}, "A ex1 vs ex2": {}}
 
     def test_compiled_sections_have_correct_headers(self):
         compiled_sections = self.section_compiler.compile(self.section_template, self.table)  # fmt: skip

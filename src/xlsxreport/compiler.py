@@ -274,11 +274,15 @@ class ComparisonSectionCompiler:
         comparison_groups = eval_comparison_groups(table.columns, section_template)
         compiled_sections = []
         for comparison_group in comparison_groups:
-            selected_cols = eval_comparison_group_columns(
+            column_tags = eval_comparison_group_column_tags(
                 table.columns, section_template, comparison_group
             )
+            selected_cols = list(column_tags)
+            col_formats = eval_comparison_group_format_names(
+                column_tags, section_template
+            )
             col_conditionals = eval_comparison_group_conditional_format_names(
-                selected_cols, section_template
+                column_tags, section_template
             )
             supheader = eval_comparison_group_supheader(
                 section_template, comparison_group
@@ -286,6 +290,7 @@ class ComparisonSectionCompiler:
 
             std_section_template = deepcopy(dict(section_template))
             std_section_template["columns"] = selected_cols
+            std_section_template["column_format"] = col_formats
             std_section_template["column_conditional_format"] = col_conditionals
             std_section_template["supheader"] = supheader
 
@@ -587,15 +592,36 @@ def eval_comparison_group_columns(
         A list of column names that consist of the `comparison_group` and one of the
         substrings specified by `section_template["columns"]`.
     """
-    selected_cols = []
+    return list(
+        eval_comparison_group_column_tags(columns, section_template, comparison_group)
+    )
+
+
+def eval_comparison_group_column_tags(
+    columns: Iterable[str], section_template: Mapping, comparison_group: str
+) -> dict[str, str]:
+    """Extract the columns of a comparison group together with their comparison type.
+
+    Args:
+        columns: A list of column names to select from.
+        section_template: A dictionary containing the key "columns" with its value
+            being a list of strings, the comparison types.
+        comparison_group: The name of the comparison group to extract columns for.
+
+    Returns:
+        A dictionary mapping each column that consists of the `comparison_group` and
+        one of the `section_template["columns"]` entries to this entry. The columns are
+        ordered as the entries in `section_template["columns"]`.
+    """
+    column_tags: dict[str, str] = {}
     comparison_group_cols = [col for col in columns if comparison_group in col]
     for column_tag in section_template["columns"]:
         for column in comparison_group_cols:
             leftover = column.replace(comparison_group, "").replace(column_tag, "")
-            if leftover.strip(WHITESPACE_CHARS) == "" and column not in selected_cols:
-                selected_cols.append(column)
+            if leftover.strip(WHITESPACE_CHARS) == "" and column not in column_tags:
+                column_tags[column] = column_tag
                 break
-    return selected_cols
+    return column_tags
 
 
 def eval_comparison_group_headers(
@@ -656,31 +682,49 @@ def eval_comparison_group_supheader(
     return supheader
 
 
-def eval_comparison_group_conditional_format_names(
-    columns: Iterable[str], section_template: Mapping
+def eval_comparison_group_format_names(
+    column_tags: Mapping[str, str], section_template: Mapping
 ) -> dict[str, str]:
-    """Returns conditional format names for each column.
+    """Returns format names for the columns of a comparison group.
 
-    Conditional formats are matched to each column by checking if any of the
-    `section_template["conditional format"]` keys are a substring of the column name,
-    and using the corresponding value as the conditional format name for the column.
+    A column gets the format that the "column_format" of the `section_template` names
+    for its comparison type.
 
     Args:
-        columns: A list of column names.
-        section_template: A dictionary with a "column_conditional_format" key containing
-            a dictionary with column names as keys and conditional format names as
-            values.
+        column_tags: A dictionary mapping column names to their comparison type, as
+            returned by `eval_comparison_group_column_tags`.
+        section_template: A dictionary with an optional "column_format" key containing
+            a dictionary with comparison types as keys and format names as values.
 
     Returns:
-        A dictionary containing conditional format names for each column.
+        A dictionary containing format names for the columns whose comparison type has
+        a format name.
     """
-    conditional_formats = section_template.get("column_conditional_format", {})
-    col_conditionals = {}
-    for tag, format_name in conditional_formats.items():
-        for column in columns:
-            if tag in column:
-                col_conditionals[column] = format_name
-    return col_conditionals
+    format_names = section_template.get("column_format", {})
+    return {c: format_names[t] for c, t in column_tags.items() if t in format_names}
+
+
+def eval_comparison_group_conditional_format_names(
+    column_tags: Mapping[str, str], section_template: Mapping
+) -> dict[str, str]:
+    """Returns conditional format names for the columns of a comparison group.
+
+    A column gets the conditional format that the "column_conditional_format" of the
+    `section_template` names for its comparison type.
+
+    Args:
+        column_tags: A dictionary mapping column names to their comparison type, as
+            returned by `eval_comparison_group_column_tags`.
+        section_template: A dictionary with an optional "column_conditional_format" key
+            containing a dictionary with comparison types as keys and conditional format
+            names as values.
+
+    Returns:
+        A dictionary containing conditional format names for the columns whose
+        comparison type has a conditional format name.
+    """
+    format_names = section_template.get("column_conditional_format", {})
+    return {c: format_names[t] for c, t in column_tags.items() if t in format_names}
 
 
 def eval_tag_sample_headers(
