@@ -4,12 +4,20 @@ import openpyxl
 import pandas as pd
 import pytest
 
-from xlsxreport.builder import ReportBuilder
+from xlsxreport.builder import ReportBuilder, TocWriter
 
 
 @pytest.fixture
 def table() -> pd.DataFrame:
     return pd.DataFrame({"C1": [1, 2], "C2": ["a", "b"]})
+
+
+class FailingWriter:
+    def set_tab_descriptions(self, tab_descriptions):
+        pass
+
+    def write(self, workbook, worksheet):
+        raise TypeError("unsupported value")
 
 
 class TestReportBuilderContextManager:
@@ -36,3 +44,61 @@ class TestReportBuilderClose:
         builder.build()
         builder.close()
         assert builder.workbook is None
+
+
+class TestReportBuilderBuild:
+    @pytest.mark.parametrize("add_writer", [ReportBuilder.add_tab_writer, ReportBuilder.add_toc_writer])
+    def test_a_failing_tab_is_named_in_the_error_and_no_file_is_written(self, tmp_path, table, add_writer):
+        filepath = tmp_path / "report.xlsx"
+        with pytest.raises(TypeError, match="unsupported value") as excinfo:
+            with ReportBuilder(str(filepath)) as builder:
+                builder.add_table(table, "Tab 1")
+                add_writer(builder, FailingWriter(), "Broken tab")
+        assert any("'Broken tab'" in note for note in excinfo.value.__notes__)
+        assert not filepath.exists()
+
+    def test_an_invalid_tab_color_is_named_with_its_tab(self, tmp_path, table):
+        builder = ReportBuilder(str(tmp_path / "report.xlsx"))
+        builder.add_table(table, "Tab 1", tab_color="light_blue")
+        with pytest.raises(ValueError) as excinfo:
+            builder.build()
+        assert any("'Tab 1'" in note for note in excinfo.value.__notes__)
+
+
+class TestTocWriter:
+    @pytest.mark.parametrize(
+        "toc_flags, expected_names",
+        [
+            ({"TOC": True, "Tab 1": True, "Hidden": False, "Tab 2": True}, ["TOC", "Tab 1", "Tab 2"]),
+            ({"TOC": True, "Tab 1": True, "Tab 2": True, "Hidden": False}, ["TOC", "Tab 1", "Tab 2"]),
+            ({"TOC": False, "Hidden": False}, []),
+        ],
+    )
+    def test_toc_lists_only_tabs_added_to_the_toc_without_gaps(self, tmp_path, table, toc_flags, expected_names):
+        filepath = tmp_path / "report.xlsx"
+        with ReportBuilder(str(filepath)) as builder:
+            for tab_name, add_to_toc in toc_flags.items():
+                if tab_name == "TOC":
+                    builder.add_toc_writer(TocWriter(), "TOC", add_to_toc=add_to_toc)
+                else:
+                    builder.add_table(table, tab_name, add_to_toc=add_to_toc)
+        worksheet = openpyxl.load_workbook(filepath)["TOC"]
+        bottom_row = len(expected_names) + 2
+        names = [worksheet.cell(row, 1).value for row in range(2, bottom_row + 1)]
+        assert names == [*expected_names, None]
+        assert worksheet.cell(bottom_row, 1).border.top.style == "medium"
+
+    def test_toc_description_starting_with_equals_sign_is_written_as_text(self, tmp_path, table):
+        filepath = tmp_path / "report.xlsx"
+        with ReportBuilder(str(filepath)) as builder:
+            builder.add_toc()
+            builder.add_table(table, "Tab 1", tab_description="=1+1")
+        cell = openpyxl.load_workbook(filepath)["TOC"]["B3"]
+        assert (cell.value, cell.data_type) == ("=1+1", "s")
+
+    def test_toc_link_escapes_an_apostrophe_in_the_tab_name(self, tmp_path, table):
+        filepath = tmp_path / "report.xlsx"
+        with ReportBuilder(str(filepath)) as builder:
+            builder.add_toc()
+            builder.add_table(table, "Bob's data")
+        assert openpyxl.load_workbook(filepath)["TOC"]["A3"].hyperlink.location == "'Bob''s data'!A1"

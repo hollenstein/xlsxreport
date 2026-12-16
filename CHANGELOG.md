@@ -25,6 +25,10 @@
 - `get_template_path`, `xlsxreport compile`, and `xlsxreport validate` now fall back to the default templates bundled with the package when a template is not found at the given path or in the app directory, so bundled templates work without running `xlsxreport appdir --setup`.
 - `xlsxreport compile --outpath` now accepts a path to a new file instead of requiring the file to already exist.
 - Loading or validating a YAML template with syntax errors (such as an unclosed bracket) now reports the parser's error with line and column instead of raising `NotImplementedError`.
+- The table of contents no longer leaves an empty row for each tab with `add_to_toc=False` before a listed tab, its bottom border now sits directly below the last entry, and it no longer fails when no tab is listed.
+- Links in the table of contents to a tab whose name contains an apostrophe now open that tab.
+- Tab descriptions in the table of contents are always written as text; a description starting with `=` no longer becomes a formula.
+- An error raised while `ReportBuilder.build` writes a tab, or sets an invalid tab color, now names that tab in a note on the exception.
 
 ### Internal
 - Manage the project with uv, with pinned dev tools in a dependency group and a committed lock file.

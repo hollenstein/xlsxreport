@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -111,15 +113,18 @@ class ReportBuilder:
             worksheet = self.workbook.add_worksheet(tab_name)
             tab_info = self._tab_descriptions[tab_name]
             if tab_info.tab_color is not None:
-                worksheet.set_tab_color(tab_info.tab_color)
+                with _note_failing_tab(tab_name):
+                    worksheet.set_tab_color(tab_info.tab_color)
             worksheets[tab_name] = worksheet
 
         for tab_name, toc_writer in self._toc_writers.items():
-            toc_writer.set_tab_descriptions(self._tab_descriptions)
-            toc_writer.write(self.workbook, worksheets[tab_name])
+            with _note_failing_tab(tab_name):
+                toc_writer.set_tab_descriptions(self._tab_descriptions)
+                toc_writer.write(self.workbook, worksheets[tab_name])
 
         for tab_name, tab_writer in self._tab_writers.items():
-            tab_writer.write(self.workbook, worksheets[tab_name])
+            with _note_failing_tab(tab_name):
+                tab_writer.write(self.workbook, worksheets[tab_name])
 
         self._report_built = True
 
@@ -410,15 +415,32 @@ def _write_toc(
     bottom_format = workbook.add_format({"valign": "vcenter", "top": 2})
 
     worksheet.merge_range(first_row, 0, first_row, 1, "Table of content", header_format)
-    for row, (tab_name, tab_info) in enumerate(tab_descriptions.items(), first_row + 1):
+    row = first_row + 1
+    for tab_name, tab_info in tab_descriptions.items():
         if not tab_info.add_to_toc:
             continue
+        # Excel escapes an apostrophe in a quoted sheet name by doubling it.
+        sheet_reference = tab_name.replace("'", "''")
         worksheet.write_url(
-            row, 0, f"internal:'{tab_name}'!A1", name_format, string=tab_name
+            row, 0, f"internal:'{sheet_reference}'!A1", name_format, string=tab_name
         )
-        worksheet.write(row, 1, tab_info.tab_description, description_format)
-    worksheet.write_blank(row + 1, 0, None, bottom_format)
-    worksheet.write_blank(row + 1, 1, None, bottom_format)
+        if tab_info.tab_description:
+            worksheet.write_string(row, 1, tab_info.tab_description, description_format)
+        else:
+            worksheet.write_blank(row, 1, None, description_format)
+        row += 1
+    worksheet.write_blank(row, 0, None, bottom_format)
+    worksheet.write_blank(row, 1, None, bottom_format)
+
+
+@contextmanager
+def _note_failing_tab(tab_name: str) -> Iterator[None]:
+    """Add the name of the tab being written to any exception raised in the block."""
+    try:
+        yield
+    except Exception as error:
+        error.add_note(f"The error occurred while writing the report tab {tab_name!r}.")
+        raise
 
 
 def _validate_tab_name(tab_name: str):
