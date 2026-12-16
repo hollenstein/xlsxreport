@@ -1,0 +1,157 @@
+%YAML 1.2
+---
+
+sections:
+  features: {
+    format: "str",
+    width: 73,
+    columns: [
+      "Protein ID",
+      "Gene name",
+      "Description",
+      "Sequence coverage",
+      "Peptides",
+      "Spectral count Combined",
+    ],
+    column_format: {
+      "Sequence coverage": "float",
+      "Peptides": "int",
+      "Spectral count Combined": "int",
+    },
+    column_conditional_format: {"Sequence coverage": "data_bar"},
+  }
+  quality_filter: {
+    format: "int",
+    width: 71,
+    border: True,
+    columns: ["Valid", "Potential contaminant"],
+    supheader: "Quality filter",
+    supheader_format: {"fg_color": "#f5c96b"},
+  }
+  differential_expression: {
+    tag: " vs ",
+    replace_comparison_tag: " / ",
+    columns: ["P-value", "Adjusted p-value", "Ratio [log2]", "Average expression"],
+    column_conditional_format: {
+        "P-value": "pvalue",
+        "Adjusted p-value": "pvalue",
+        "Ratio [log2]": "ratio",
+        "Average expression": "intensity",
+    },
+    header_format: {"rotation": 90},
+    supheader_format: {"fg_color": "#e59180"},
+    format: "float",
+    remove_tag: True,
+    border: True,
+  }
+  quantified_events: {
+    tag: "^Events.(?!total)",
+    width: 25,
+    format: "int",
+    conditional_format: "num_events",
+    header_format: {"rotation": 90},
+    supheader: "Quantitative events",
+    supheader_format: {"fg_color": "#f5c96b"},
+    remove_tag: True,
+    border: True,
+  }
+  expression: {
+    tag: "^Expression",
+    format: "float",
+    conditional_format: "intensity",
+    header_format: {"rotation": 90},
+    supheader: "Expression",
+    supheader_format: {"fg_color": "#60abc6"},
+    remove_tag: True,
+    log2: True,
+    border: True,
+  }
+  intensity: {
+    tag: "^Intensity",
+    format: "float",
+    conditional_format: "intensity",
+    header_format: {"rotation": 90},
+    supheader: "Intensity",
+    supheader_format: {"fg_color": "#eeeeee"},
+    remove_tag: True,
+    log2: True,
+    border: True,
+  }
+  spectral_count: {
+    tag: "^Spectral count",
+    format: "int",
+    conditional_format: "count",
+    header_format: {"rotation": 90},
+    supheader: "Spectral count",
+    supheader_format: {"fg_color": "#eeeeee"},
+    remove_tag: True,
+  }
+
+
+formats:
+  str: {"align": "left", "num_format": "0"}
+  int: {"align": "center", "num_format": "0"}
+  float: {"align": "center", "num_format": "0.00"}
+  header: {
+    "bold": True, "align": "center", "valign": "vcenter",
+    "bottom": 2, "top": 2, "text_wrap": True
+  }
+  supheader: {
+    "bold": True, "align": "center", "valign": "vcenter",
+    "bottom": 2, "left": 2, "right": 2, "text_wrap": True
+  }
+
+
+conditional_formats:
+  intensity: {
+    "type": "3_color_scale",
+    "min_type": "min", "min_color": "#6faec1",
+    "mid_type": "percentile", "mid_value": 50, "mid_color": "#fbe7a7",
+    "max_type": "max", "max_color": "#fd633e"
+  }
+  ratio: {
+    "type": "3_color_scale",
+    "min_type": "num", "min_value": -5, "min_color": "#60abc6",
+    "mid_type": "num", "mid_value": 0, "mid_color": "#fefefe",
+    "max_type": "num", "max_value": 5, "max_color": "#e59180"
+  }
+  count: {
+    "type": "2_color_scale",
+    "min_type": "num", "min_value": 0, "min_color": "#f9f9f9",
+    "max_type": "percentile", "max_value": 99.5, "max_color": "#6faec1"
+  }
+  pvalue: {
+    "type": "3_color_scale",
+    "min_type": "num", "min_value": 0.01, "min_color": "#8dc9bc",
+    "mid_type": "num", "mid_value": 0.05, "mid_color": "#fbe7a7",
+    "max_type": "num", "max_value": 0.10, "max_color": "#fefefe",
+  }
+  data_bar: {
+    "type": "data_bar",
+    "bar_direction": "left",
+    "bar_color": "#c2dce4",
+    "bar_border_color": "#74b4cc",
+    "bar_solid": True,
+    "data_bar_2010": True,
+    "min_type": "num", "min_value": 0,
+    "max_type": "num", "max_value": 100,
+  }
+  num_events: {
+    "type": "3_color_scale",
+    "min_type": "num", "min_value": 0, "min_color": "#ffffff",
+    "mid_type": "num", "mid_value": 1, "mid_color": "#c2dce4",
+    "max_type": "percentile", "max_value": 100, "max_color": "#74b4cc"
+  }
+
+
+settings:
+  supheader_height: 40
+  header_height: 95
+  column_width: 45
+  log2_tag: "[log2]"
+  append_remaining_columns: True
+  write_supheader: True
+  evaluate_log2_transformation: True
+  remove_duplicate_columns: True
+  add_autofilter: True
+  freeze_cols: 3

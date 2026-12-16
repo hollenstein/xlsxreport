@@ -19,43 +19,21 @@ is made here, change the test as well.
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
+from collections.abc import Callable
 from pathlib import Path
 
 import pandas as pd
-import xlsxwriter
 
-from xlsxreport.compiler import prepare_compiled_sections
+from xlsxreport.builder import ReportBuilder
 from xlsxreport.template import TableTemplate
-from xlsxreport.writer import SectionWriter
 
 TESTDATA_DIRECTORY = (
     Path(__file__).resolve().parents[1] / "tests" / "integration" / "testdata"
 )
 
 
-@dataclass(frozen=True)
-class GoldenWorkbook:
-    """A golden workbook: a table written with a table template into one sheet."""
-
-    output: str
-    table: str
-    template: str
-    sheet_name: str
-
-
-GOLDEN_WORKBOOKS = [
-    GoldenWorkbook(
-        output="mq_proteinGroups.xlsx",
-        table="mq_proteinGroups.txt",
-        template="mq_protein_template.yaml",
-        sheet_name="Proteins",
-    ),
-]
-
-
 def main() -> None:
-    names = [golden.output for golden in GOLDEN_WORKBOOKS]
+    names = list(GOLDEN_WORKBOOKS)
     parser = argparse.ArgumentParser(
         description="Regenerate the golden workbooks of the integration tests."
     )
@@ -66,21 +44,34 @@ def main() -> None:
         help="golden workbooks to regenerate (default: all)",
     )
     selected = parser.parse_args().outputs or names
-    for golden in GOLDEN_WORKBOOKS:
-        if golden.output in selected:
-            write_golden_workbook(golden)
-            print(f"Wrote {TESTDATA_DIRECTORY / golden.output}")
+    for name in selected:
+        GOLDEN_WORKBOOKS[name](TESTDATA_DIRECTORY / name)
+        print(f"Wrote {TESTDATA_DIRECTORY / name}")
 
 
-def write_golden_workbook(golden: GoldenWorkbook) -> None:
-    table = pd.read_csv(TESTDATA_DIRECTORY / golden.table, sep="\t")
-    template = TableTemplate.load(TESTDATA_DIRECTORY / golden.template)
-    compiled_sections = prepare_compiled_sections(template, table)
-    with xlsxwriter.Workbook(TESTDATA_DIRECTORY / golden.output) as workbook:
-        worksheet = workbook.add_worksheet(golden.sheet_name)
-        SectionWriter(workbook).write_sections(
-            worksheet, compiled_sections, settings=template.settings
+def write_report(output: Path) -> None:
+    """Write a report with a table of contents and three tabs of the test table."""
+    table = pd.read_csv(TESTDATA_DIRECTORY / "table.tsv", sep="\t")
+    quantification = TableTemplate.load(
+        TESTDATA_DIRECTORY / "quantification_template.yaml"
+    )
+    identification = TableTemplate.load(
+        TESTDATA_DIRECTORY / "identification_template.yaml"
+    )
+    with ReportBuilder(str(output)) as builder:
+        builder.add_toc()
+        builder.add_report_table(
+            table,
+            quantification,
+            "Quantification",
+            tab_description="Quantification results",
+            tab_color="#60abc6",
         )
+        builder.add_report_table(table, identification, "Identification")
+        builder.add_table(table, "Table", tab_description="All columns")
+
+
+GOLDEN_WORKBOOKS: dict[str, Callable[[Path], None]] = {"report.xlsx": write_report}
 
 
 if __name__ == "__main__":
