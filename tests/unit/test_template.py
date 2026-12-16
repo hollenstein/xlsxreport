@@ -1,6 +1,7 @@
 import pytest
 import yaml
 
+from xlsxreport.template.section import SectionCategory
 from xlsxreport.template.template import TableTemplate
 
 
@@ -16,6 +17,7 @@ def default_template():
                 "column_conditional_format": {"Column 1": "conditional"},
             },
             "section_2": {"columns": ["Column 3"]},
+            "section_3": {"tag": "Intensity", "log2": True, "supheader_format": {"bold": True}},
         },
         "formats": {
             "int": {"align": "center", "num_format": "0"},
@@ -89,3 +91,69 @@ class TestTableTemplate:
         yaml_path = create_yaml_from_string(tmp_path, content)
         with pytest.raises(ValueError):
             _ = TableTemplate.load(yaml_path)
+
+
+class TestTableTemplateSections:
+    @pytest.mark.parametrize("to", ["section_3", 2, -1])
+    def test_insert_places_the_section_before_the_given_position(self, default_template, to):
+        template = TableTemplate.from_dict(default_template)
+        template.sections.insert("new", {"columns": ["Column 4"]}, to)
+        assert list(template.to_dict()["sections"]) == ["section_1", "section_2", "new", "section_3"]
+
+    def test_insert_copy_from_to_dict_is_independent_of_original(self, default_template):
+        template = TableTemplate.from_dict(default_template)
+        template.sections.insert("copy", template.sections["section_3"].to_dict(), "section_3")
+        template.sections["section_3"]["supheader_format"].update({"bold": False})
+        template.sections["copy"]["width"] = 12.5
+
+        sections = template.to_dict()["sections"]
+        assert sections["section_3"] == {"tag": "Intensity", "log2": True, "supheader_format": {"bold": False}}
+        assert sections["copy"] == {"tag": "Intensity", "log2": True, "supheader_format": {"bold": True}, "width": 12.5}
+
+    def test_setting_labels_turns_a_tag_section_into_a_label_tag_section_keeping_earlier_edits(self, default_template):
+        template = TableTemplate.from_dict(default_template)
+        section = template.sections["section_3"]
+        section["supheader_format"].update({"bold": False})
+        section["width"] = 12.5
+        section["labels"] = ["A", "B"]
+
+        assert template.sections["section_3"].category == SectionCategory.LABEL_TAG
+        assert template.to_dict()["sections"]["section_3"] == {
+            "tag": "Intensity",
+            "log2": True,
+            "supheader_format": {"bold": False},
+            "width": 12.5,
+            "labels": ["A", "B"],
+        }
+
+    @pytest.mark.parametrize("section", ["section_2", 1, -2])
+    def test_remove_deletes_the_section(self, default_template, section):
+        template = TableTemplate.from_dict(default_template)
+        template.sections.remove(section)
+        assert list(template.to_dict()["sections"]) == ["section_1", "section_3"]
+
+    def test_pop_deletes_and_returns_the_section(self, default_template):
+        template = TableTemplate.from_dict(default_template)
+        popped = template.sections.pop("section_2")
+        assert popped.to_dict() == default_template["sections"]["section_2"]
+        assert list(template.to_dict()["sections"]) == ["section_1", "section_3"]
+
+    @pytest.mark.parametrize("section, to", [("section_3", "section_1"), (2, 0), ("section_3", -3)])
+    def test_reposition_moves_the_section(self, default_template, section, to):
+        template = TableTemplate.from_dict(default_template)
+        template.sections.reposition(section, to)
+        assert list(template.to_dict()["sections"]) == ["section_3", "section_1", "section_2"]
+
+    @pytest.mark.parametrize("use_item_assignment", [False, True])
+    def test_adding_a_dict_appends_a_section_independent_of_the_dict(self, default_template, use_item_assignment):
+        template = TableTemplate.from_dict(default_template)
+        section = {"columns": ["Column 4"], "supheader_format": {"bold": True}}
+        if use_item_assignment:
+            template.sections["new"] = section
+        else:
+            template.sections.add("new", section)
+        section["supheader_format"]["bold"] = False
+
+        sections = template.to_dict()["sections"]
+        assert list(sections) == ["section_1", "section_2", "section_3", "new"]
+        assert sections["new"] == {"columns": ["Column 4"], "supheader_format": {"bold": True}}
