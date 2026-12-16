@@ -736,6 +736,19 @@ class TestPrepareCompiledSections:
         compiled_sections = compiler.prepare_compiled_sections(table_template, table)
         assert len(compiled_sections) == 2
 
+    def test_remaining_columns_compile_without_formats_defined_in_template(self):
+        template = TableTemplate(
+            sections={"S1": {"columns": ["Column 1"]}},
+            formats={},
+            settings={"append_remaining_columns": True},
+        )
+        table = pd.DataFrame({"Column 1": [1], "Column 2": [2]})
+        compiled_sections = compiler.prepare_compiled_sections(template, table)
+        assert len(compiled_sections) == 2
+        assert compiled_sections[1].data.columns.tolist() == ["Column 2"]
+        assert compiled_sections[1].column_formats == {"Column 2": compiler.REMAINING_COL_FORMAT}
+        assert template.formats == {}
+
     @pytest.mark.parametrize(
         "border, remove_duplicates, earlier_columns, expected_borders",
         [
@@ -811,6 +824,13 @@ class TestCompileRemaininColumnSection:
             table_template, [compiled_standard_section], example_table
         )
         assert compiled_section.data.empty
+
+    def test_template_formats_unchanged_when_compile_raises(self, table_template):
+        original_formats = dict(table_template.formats)
+        table = pd.DataFrame([[1, 2]], columns=["Dup", "Dup"])
+        with pytest.raises(ValueError, match="duplicate columns"):
+            compiler.compile_remaining_column_section(table_template, [], table)
+        assert dict(table_template.formats) == original_formats
 
 
 class TestPruneCompiledSections:

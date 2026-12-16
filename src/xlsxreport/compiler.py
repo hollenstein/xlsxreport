@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping, MutableMapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Protocol, cast
@@ -28,7 +28,7 @@ class TableTemplate(Protocol):
     def sections(self) -> Mapping[str, TemplateSection]: ...
 
     @property
-    def formats(self) -> MutableMapping[str, Mapping]: ...
+    def formats(self) -> Mapping[str, Mapping]: ...
 
     @property
     def conditional_formats(self) -> Mapping[str, Mapping]: ...
@@ -399,16 +399,15 @@ def compile_remaining_column_section(
     selected_cols = [column for column in table if column not in observed_columns]
 
     section_compiler = StandardSectionCompiler(table_template)
-    _format_name = "_" * (max([len(i) for i in section_compiler.formats]) + 1)
-    section_compiler.formats[_format_name] = REMAINING_COL_FORMAT
     section_template = {
         "columns": selected_cols,
-        "format": _format_name,
         "width": DEFAULT_COL_WIDTH,
         "hide_section": True,
     }
     section = section_compiler.compile(section_template, table)[0]
-    del section_compiler.formats[_format_name]
+    section.column_formats = {
+        col: dict(REMAINING_COL_FORMAT) for col in section.data.columns
+    }
     return section
 
 
