@@ -35,26 +35,32 @@ def setup_appdir(overwrite_templates: bool = False) -> None:
 
 
 def get_template_path(template: str) -> str:
-    """Returns the path to the specified template file.
+    """Return the path to the specified template file.
+
+    Searches for `template` in this order:
+
+    1. As an existing file path.
+    2. By filename in the user app data directory.
+    3. By filename in the default templates bundled with the package.
 
     Args:
-        template: The path to the template file or the name of the template file to
-            locate in the app directory. If a valid filepath to an existing file is
-            provided, the specified path is returned without checking if the file exists
-            also exists in the app directory.
+        template: Path to a template file or filename of a template in the app
+            directory or bundled with the package.
 
     Returns:
-        The path to the specified template file.
+        Path to the template file.
 
     Raises:
-        FileNotFoundError: If the specified template file does not exist.
+        FileNotFoundError: If `template` is not found in any of those locations.
     """
     if pathlib.Path(template).is_file():
         return template
-    elif template in get_appdir_templates():
+    if template in get_appdir_templates():
         return pathlib.Path(locate_appdir(), template).as_posix()
-    else:
-        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), template)
+    for path in _get_default_template_files():
+        if path.name == template:
+            return path.as_posix()
+    raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), template)
 
 
 def _copy_default_templates(directory: str, overwrite: bool) -> None:
@@ -68,4 +74,8 @@ def _copy_default_templates(directory: str, overwrite: bool) -> None:
 def _get_default_template_files() -> Iterator[pathlib.Path]:
     """Returns a list of default template files included in the XlsxReport package."""
     default_template_dir = pathlib.Path(__file__).parent / "default_templates"
-    return default_template_dir.iterdir()
+    return (
+        path
+        for path in default_template_dir.iterdir()
+        if path.is_file() and path.suffix in {".yaml", ".yml"}
+    )

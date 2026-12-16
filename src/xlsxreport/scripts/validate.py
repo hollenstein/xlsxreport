@@ -28,8 +28,8 @@ def validate_command(template: str):
     """Validate a YAML template file and print detected errors to the console.
 
     The TEMPLATE argument is first used to look for a file with the specified filepath.
-    If no file is found, the XlsxReport appdata directory is searched for a file with
-    the corresponding name.
+    If no file is found, the XlsxReport appdata directory is searched, and finally the
+    default templates bundled with the package.
     """
     try:
         template_path = get_template_path(template)

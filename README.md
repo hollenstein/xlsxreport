@@ -36,7 +36,7 @@ With XlsxReport, generating reproducibly formatted Excel reports from your data 
 
 Give it a try by using the provided example files in the `examples` directory. The `examples` directory contains a "proteinGroups.txt" file from MaxQuant, which can be turned into a formatted Excel report with the included default table template file "maxquant.yaml".
 
-After installing XlsxReport and setting up the application data directory as described below, you can create an Excel report by running the following command in the command line:
+After installing XlsxReport, you can create an Excel report by running the following command in the command line:
 
 ```shell
 xlsxreport compile examples/proteinGroups.txt maxquant.yaml
@@ -57,7 +57,7 @@ with xlsxreport.ReportBuilder("./examples/proteinGroups.report.xlsx") as builder
     builder.add_report_table(table, template, tab_name="Report")
 ```
 
-> _**NOTE:** The `xlsxreport compile` command and the `xlsxreport.get_template_path` Python function will initially verify if a valid file path for the table template is provided. If the table template file is not found, the application data directory will be searched. This feature allows you to store your default table templates in the application data directory and use them without specifying the full path._
+> _**NOTE:** The `xlsxreport compile` command and the `xlsxreport.get_template_path` Python function first check if a valid file path is provided. If not, they search the application data directory and finally the default templates bundled with XlsxReport. This lets you use bundled templates right away and override or extend them in the application data directory without specifying full paths._
 
 
 ## Installation
@@ -79,7 +79,7 @@ pip uninstall xlsxreport
 
 ### Setting up the application data directory
 
-After XlsxReport has been installed you should create the local application data directory, which enables more convenient access to your default table templates. Running the following command creates a new XlsxReport folder in the local user application data directory, for example "C:/User/user_name/AppData/Local/XlsxReport" on Windows 10, and copies the default table templates that are included with XlsxReport:
+The default templates bundled with XlsxReport can be used by name directly after installation. If you want to customize them or store your own templates so they can be used by name, you can set up the local application data directory. Running the following command creates a new XlsxReport folder in the local user application data directory, for example "C:/User/user_name/AppData/Local/XlsxReport" on Windows 10, and copies the default table templates into it (templates in the application data directory take precedence over the bundled ones):
 
 ```shell
 xlsxreport appdir --setup

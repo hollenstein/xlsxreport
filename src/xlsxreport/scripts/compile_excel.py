@@ -42,8 +42,8 @@ def compile_excel_command(infile, template, outfile, outpath, sep, reveal) -> No
     """Create a formatted Excel report from a csv INFILE and a formatting TEMPLATE file.
 
     The TEMPLATE argument is first used to look for a file with the specified filepath.
-    If no file is found, the xlsxreport appdata directory is searched for a file with
-    the corresponding name.
+    If no file is found, the xlsxreport appdata directory is searched, and finally the
+    default templates bundled with the package.
     """
     report_path = _get_report_output_path(infile, outfile, outpath)
     try:

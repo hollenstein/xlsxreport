@@ -22,6 +22,7 @@
 - Sections with `border` now keep their left and right borders when `remove_duplicate_columns` removes their first or last column; the borders are added to the first and last column that remains.
 - Compiling with `append_remaining_columns` no longer fails on templates without `formats` and no longer modifies `template.formats`.
 - Compiling a table now emits a `UserWarning` for undefined format or conditional format names in any template section, and when no template section matches any column of the table.
+- `get_template_path`, `xlsxreport compile`, and `xlsxreport validate` now fall back to the default templates bundled with the package when a template is not found at the given path or in the app directory, so bundled templates work without running `xlsxreport appdir --setup`.
 
 ### Internal
 - Manage the project with uv, with pinned dev tools in a dependency group and a committed lock file.

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import shutil
-from importlib.resources import files
 from pathlib import Path
 
 import openpyxl
@@ -68,8 +67,7 @@ class TestCompileCommand:
 class TestValidateCommand:
     @pytest.mark.parametrize("template_name", BUNDLED_TEMPLATES)
     def test_bundled_template_is_valid(self, template_name):
-        template_path = files("xlsxreport") / "default_templates" / template_name
-        assert "Template is valid" in invoke("validate", template_path)
+        assert "Template is valid" in invoke("validate", template_name)
 
 
 class TestAppdirCommand:

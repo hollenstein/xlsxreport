@@ -58,24 +58,29 @@ class TestCopyDefaultTemplates:
 
 
 class TestGetTemplatePath:
-    @patch("pathlib.Path.is_file")
-    def test_valid_filepath(self, mock_isfile):
-        mock_isfile.return_value = True
-        assert appdir.get_template_path("valid_filepath") == "valid_filepath"
+    @pytest.fixture(autouse=True)
+    def _isolate_appdir(self, tmp_path, monkeypatch):
+        self.appdir = tmp_path / "appdir"
+        monkeypatch.setattr(appdir, "locate_appdir", lambda: str(self.appdir))
+        monkeypatch.chdir(tmp_path)
 
-    @patch("pathlib.Path.is_file")
-    @patch("xlsxreport.appdir.get_appdir_templates")
-    @patch("xlsxreport.appdir.locate_appdir")
-    def test_invalid_filepath_found_in_appdir(self, mock_locate_appdir, mock_get_appdir_templates, mock_isfile):
-        mock_isfile.return_value = False
-        mock_get_appdir_templates.return_value = ["file1", "file2"]
-        mock_locate_appdir.return_value = "/path/to/appdir"
-        assert appdir.get_template_path("file2") == "/path/to/appdir/file2"
+    def test_valid_filepath(self, tmp_path):
+        template_file = tmp_path / "custom.yaml"
+        template_file.write_text("", encoding="utf-8")
+        assert appdir.get_template_path(str(template_file)) == str(template_file)
 
-    @patch("pathlib.Path.is_file")
-    @patch("xlsxreport.appdir.get_appdir_templates")
-    def test_invalid_filepath_raises_file_not_found_error(self, mock_get_appdir_templates, mock_isfile):
-        mock_isfile.return_value = False
-        mock_get_appdir_templates.return_value = []
+    def test_appdir_template_wins_over_bundled_template(self):
+        self.appdir.mkdir()
+        appdir_copy = self.appdir / "maxquant.yaml"
+        appdir_copy.write_text("", encoding="utf-8")
+        assert appdir.get_template_path("maxquant.yaml") == appdir_copy.as_posix()
+
+    def test_falls_back_to_bundled_template_when_appdir_is_missing(self):
+        resolved = pathlib.Path(appdir.get_template_path("maxquant.yaml"))
+        assert resolved.is_file()
+        assert resolved.name == "maxquant.yaml"
+        assert resolved.parent.name == "default_templates"
+
+    def test_unknown_template_raises_file_not_found_error(self):
         with pytest.raises(FileNotFoundError):
             appdir.get_template_path("non.existing.file")
