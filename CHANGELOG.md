@@ -26,6 +26,7 @@
 - Formatted and linted the code with ruff and fixed the type errors reported by pyrefly.
 - Split the tests into unit and integration tests, and made two tests independent of the xlsxwriter version.
 - Pytest now turns warnings into errors.
+- The integration tests compare written workbooks with golden workbooks through one shared helper, which also compares sheet names, cell types and the sheet layout (column widths, row heights, freeze panes, autofilter, merged cells, tab colors, hyperlinks) and names each difference. The script `scripts/regenerate_golden_files.py` regenerates the golden workbooks.
 
 ## [0.1.1] - 2024-09-21
 
