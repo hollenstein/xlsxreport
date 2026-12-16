@@ -1,6 +1,6 @@
 [project]
 name = "xlsxreport"
-version = "0.1.1"
+version = "0.1.2"
 description = "Automated generation of formatted Excel reports from tabular data"
 readme = "README.md"
 license = "Apache-2.0"

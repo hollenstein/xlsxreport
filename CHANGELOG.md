@@ -1,6 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.2] - 2026-12-16
+
+Correctness fixes; now requires Python 3.12 or higher
 
 ### Added
 - The package now ships a `py.typed` marker, so type checkers use its type hints.
@@ -38,6 +40,7 @@
 - A column with timezone-aware datetimes, which Excel can't store, now raises a `TypeError` that names the column and how to remove the timezone. Columns that the template doesn't select are not checked.
 
 ### Documentation
+- Added a "How to cite" section and the Zenodo DOI to the README.md file.
 - The documentation now explains that date columns need a template format with a date `num_format`, also for tables added with `ReportBuilder.add_table`; without it, Excel shows dates as plain numbers.
 
 ### Internal
