@@ -423,18 +423,6 @@ class TestEvalColumnFormats:
         assert column_formats["Column 1"] is not column_formats["Column 2"]
         assert column_formats["Column 1"] == column_formats["Column 2"]
 
-    def test_border_true_adds_right_and_left_border_only_to_first_and_last_column(self):  # fmt: skip
-        columns = ["Col 1", "Col 2", "Col 3"]
-        column_formats = compiler.eval_column_formats(columns, {"border": True}, {})
-        assert column_formats[columns[0]] == {"left": compiler.BORDER_TYPE}
-        assert column_formats[columns[1]] == {}
-        assert column_formats[columns[-1]] == {"right": compiler.BORDER_TYPE}
-
-    def test_border_true_with_one_column_adds_left_and_right_border(self):
-        self.section_template["border"] = True
-        column_formats = compiler.eval_column_formats(["Col 1"], {"border": True}, {})
-        assert column_formats["Col 1"] == {"left": compiler.BORDER_TYPE, "right": compiler.BORDER_TYPE}  # fmt: skip
-
 
 class TestEvalColumnConditionalFormats:
     @pytest.fixture(autouse=True)
@@ -527,18 +515,6 @@ class TestEvalHeaderFormats:
         _ = compiler.eval_header_formats(self.columns, self.section_template, self.format_templates)
         assert original_template_format == self.format_templates["header"]
         assert original_section_format == self.section_template["header_format"]
-
-    def test_border_true_adds_right_and_left_border_only_to_first_and_last_column(self):  # fmt: skip
-        columns = ["Col 1", "Col 2", "Col 3"]
-        header_formats = compiler.eval_header_formats(columns, {"border": True}, {})
-        assert header_formats[columns[0]] == {"left": compiler.BORDER_TYPE}
-        assert header_formats[columns[1]] == {}
-        assert header_formats[columns[-1]] == {"right": compiler.BORDER_TYPE}
-
-    def test_border_true_with_one_column_adds_left_and_right_border(self):
-        self.section_template["border"] = True
-        header_formats = compiler.eval_header_formats(["Col 1"], {"format": "str", "border": True}, {"str": {}})
-        assert header_formats["Col 1"] == {"left": compiler.BORDER_TYPE, "right": compiler.BORDER_TYPE}  # fmt: skip
 
 
 class TestEvalSupHeaderFormat:
@@ -759,6 +735,30 @@ class TestPrepareCompiledSections:
         table_template.settings["append_remaining_columns"] = True
         compiled_sections = compiler.prepare_compiled_sections(table_template, table)
         assert len(compiled_sections) == 2
+
+    @pytest.mark.parametrize(
+        "border, remove_duplicates, earlier_columns, expected_borders",
+        [
+            (True, True, ["A", "D"], {"B": (2, None), "C": (None, 2)}),
+            (True, True, ["A", "B", "D"], {"C": (2, 2)}),
+            (True, False, ["A", "D"], {"A": (2, None), "B": (None, None), "C": (None, None), "D": (None, 2)}),
+            (False, True, ["A", "D"], {"B": (None, None), "C": (None, None)}),
+        ],
+    )
+    def test_borders_are_added_to_the_first_and_last_remaining_column(
+        self, border, remove_duplicates, earlier_columns, expected_borders
+    ):
+        table_template = TableTemplate(
+            sections={
+                "Earlier section": {"columns": earlier_columns},
+                "Border section": {"columns": ["A", "B", "C", "D"]} | ({"border": True} if border else {}),
+            },
+            settings={"remove_duplicate_columns": remove_duplicates},
+        )
+        table = pd.DataFrame(columns=["A", "B", "C", "D"])
+        section = compiler.prepare_compiled_sections(table_template, table)[1]
+        for formats in (section.column_formats, section.header_formats):
+            assert {c: (f.get("left"), f.get("right")) for c, f in formats.items()} == expected_borders
 
 
 class TestCompileSection:

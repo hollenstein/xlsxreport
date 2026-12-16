@@ -19,6 +19,7 @@
 - `ReportBuilder.close` now resets `ReportBuilder.workbook` to `None`.
 - A table without rows is now written with its headers instead of as an empty sheet.
 - Comparison sections now apply `column_format`, which they ignored before. `column_format` and `column_conditional_format` now apply to the columns of the comparison type that their key names exactly; before, `column_conditional_format` applied to every column whose name contained the key, so with the keys `Adjusted P-value` and `P-value`, in this order, both columns got the format of `P-value`.
+- Sections with `border` now keep their left and right borders when `remove_duplicate_columns` removes their first or last column; the borders are added to the first and last column that remains.
 
 ### Internal
 - Manage the project with uv, with pinned dev tools in a dependency group and a committed lock file.

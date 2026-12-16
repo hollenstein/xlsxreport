@@ -61,7 +61,9 @@ class SectionCompiler(Protocol):
 class CompiledSection:
     """Contains information for writing and formatting a section of a table.
 
-    Note that the `data` DataFrame must not contain any NaN values.
+    Note that the `data` DataFrame must not contain any NaN values. If `border` is True,
+    `prepare_compiled_sections` adds a border to the left of the first and to the right
+    of the last column, to their formats and header formats.
     """
 
     data: pd.DataFrame
@@ -74,6 +76,7 @@ class CompiledSection:
     supheader_format: dict = field(default_factory=dict)
     section_conditional_format: dict = field(default_factory=dict)
     hide_section: bool = False
+    border: bool = False
 
     def __post_init__(self):
         nan_columns = self.data.columns[self.data.isnull().any()].tolist()
@@ -144,6 +147,7 @@ class StandardSectionCompiler:
             supheader_format=supheader_format,
             section_conditional_format=section_conditional_format,
             hide_section=hide_section,
+            border=section_template.get("border", False),
         )
         return [compiled_section]
 
@@ -200,6 +204,7 @@ class TagSectionCompiler:
             supheader_format=supheader_format,
             section_conditional_format=section_conditional_format,
             hide_section=hide_section,
+            border=section_template.get("border", False),
         )
         return [compiled_section]
 
@@ -256,6 +261,7 @@ class LabelTagSectionCompiler:
             supheader_format=supheader_format,
             section_conditional_format=section_conditional_format,
             hide_section=hide_section,
+            border=section_template.get("border", False),
         )
         return [compiled_section]
 
@@ -322,8 +328,9 @@ def prepare_compiled_sections(
     "append_remaining_columns" setting is True, the remaining columns are compiled into
     a section that is appended to the list of compiled table sections. Duplicate columns
     are removed from the table sections if the "remove_duplicate_columns" setting is
-    True. Finally, table sections without columns are removed from the list of table
-    sections. Sections with columns but without rows are kept.
+    True. Then, table sections without columns are removed from the list of table
+    sections. Sections with columns but without rows are kept. Finally, the borders of
+    sections with "border" are added to their first and last remaining column.
 
     Args:
         table_template: The template describing how table sections should be generated.
@@ -340,7 +347,9 @@ def prepare_compiled_sections(
         compiled_sections.append(remaining_section)
     if table_template.settings["remove_duplicate_columns"]:
         prune_compiled_sections(compiled_sections)
-    return remove_empty_compiled_sections(compiled_sections)
+    compiled_sections = remove_empty_compiled_sections(compiled_sections)
+    add_section_borders(compiled_sections)
+    return compiled_sections
 
 
 def compile_sections(
@@ -426,6 +435,21 @@ def remove_empty_compiled_sections(
     Sections with columns but without rows are kept, so that their headers are written.
     """
     return [section for section in compiled_sections if section.data.shape[1] > 0]
+
+
+def add_section_borders(compiled_sections: Iterable[CompiledSection]) -> None:
+    """Add borders to the first and last column of table sections with `border`.
+
+    The left border is added to the format and header format of the first column, the
+    right border to those of the last column. Sections without columns are skipped.
+    """
+    for section in compiled_sections:
+        if not section.border or section.data.shape[1] == 0:
+            continue
+        first, last = section.data.columns[0], section.data.columns[-1]
+        for formats in (section.column_formats, section.header_formats):
+            formats[first] = dict(formats[first], left=BORDER_TYPE)
+            formats[last] = dict(formats[last], right=BORDER_TYPE)
 
 
 def eval_data(table: pd.DataFrame, columns: Iterable[str]) -> pd.DataFrame:
@@ -792,9 +816,6 @@ def eval_column_formats(
 ) -> dict[str, dict]:
     """Returns format descriptions for each column in the section.
 
-    If "border" is set to True in the `section_template`, the format descriptions for
-    the first and last column are updated to include borders.
-
     Args:
         columns: A list of column names.
         section_template: A dictionary containing the format names for columns.
@@ -806,8 +827,6 @@ def eval_column_formats(
     Returns:
         A dictionary containing format descriptions for each column.
     """
-    if not columns:
-        return {}
     default_format = {} if default_format is None else default_format
     section_format = section_template.get("format", None)
     column_formats = {}
@@ -817,9 +836,6 @@ def eval_column_formats(
             format_name = section_template["column_format"].get(col, section_format)
 
         column_formats[col] = dict(format_templates.get(format_name, default_format))
-    if section_template.get("border", False):
-        column_formats[columns[0]]["left"] = BORDER_TYPE
-        column_formats[columns[-1]]["right"] = BORDER_TYPE
     return column_formats
 
 
@@ -882,9 +898,7 @@ def eval_header_formats(
     """Returns format descriptions for each column header in the section.
 
     Header format descriptions defined in the `section_template` update the one from the
-    `format_templates`. If "border" is set to True in the `section_template`, the
-    header format descriptions for the first and last column are updated to include
-    borders.
+    `format_templates`.
 
     Args:
         columns: A list of column names.
@@ -894,15 +908,10 @@ def eval_header_formats(
     Returns:
         A dictionary containing header format descriptions for each column.
     """
-    if not columns:
-        return {}
     template_format = format_templates.get("header", {})
     section_format = section_template.get("header_format", {})
     header_format = dict(template_format, **section_format)
     column_header_formats = {col: header_format.copy() for col in columns}
-    if section_template.get("border", False):
-        column_header_formats[columns[0]]["left"] = BORDER_TYPE
-        column_header_formats[columns[-1]]["right"] = BORDER_TYPE
     return column_header_formats
 
 
