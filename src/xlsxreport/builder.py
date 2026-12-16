@@ -189,6 +189,13 @@ class ReportBuilder:
     ) -> TableTemplate:
         """Add a tab to the Excel report containing a table with formatted headers.
 
+        The table is written with a simple template that has no number formats, so
+        Excel shows dates as plain numbers, such as 46023 for 2026-01-01. To show
+        them as dates, add a format with a date `num_format` to the returned template
+        before the report is built, for example:
+        `template.formats['date'] = {'num_format': 'yyyy-mm-dd'}` and
+        `template.sections['all_columns']['column_format'] = {'Date': 'date'}`.
+
         Args:
             table: The table to be added to the tab.
             tab_name: The name of the Excel tab, must be unique and follow Excel tab

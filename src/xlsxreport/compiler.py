@@ -343,7 +343,13 @@ def prepare_compiled_sections(
 
     Returns:
         A list of compiled table sections that contain at least one column.
+
+    Raises:
+        TypeError: If a column name of the table is not a string.
+        TypeError: If a selected column contains datetimes with a timezone, which
+            Excel can't store. Columns that no section selects are not checked.
     """
+    _check_column_names(table)
     _warn_undefined_formats(table_template)
     compiled_sections = compile_sections(table_template, table)
     if not any(section.data.shape[1] > 0 for section in compiled_sections):
@@ -366,6 +372,7 @@ def prepare_compiled_sections(
             table_template, compiled_sections, table
         )
         compiled_sections.append(remaining_section)
+    _check_timezones(table, compiled_sections)
     if table_template.settings["remove_duplicate_columns"]:
         prune_compiled_sections(compiled_sections)
     compiled_sections = remove_empty_compiled_sections(compiled_sections)
@@ -981,6 +988,53 @@ def eval_section_conditional_format(
     section_format_name = section_template.get("conditional_format", None)
     section_conditional_format = dict(format_templates.get(section_format_name, {}))
     return section_conditional_format
+
+
+def _check_column_names(table: pd.DataFrame) -> None:
+    """Raise a `TypeError` if a column name of the table is not a string."""
+    names = [column for column in table.columns if not isinstance(column, str)]
+    if names:
+        subject = "A column name" if len(names) == 1 else "Column names"
+        verb = "is" if len(names) == 1 else "are"
+        raise TypeError(
+            f"{subject} of the table {verb} not text: {_join_names(names)}. Convert "
+            "the column names to text before writing the table, for example with "
+            "`table.columns = table.columns.astype(str)`."
+        )
+
+
+def _check_timezones(
+    table: pd.DataFrame, compiled_sections: Iterable[CompiledSection]
+) -> None:
+    """Raise a `TypeError` if a selected column has datetimes with a timezone."""
+    selected: set = set()
+    for section in compiled_sections:
+        selected.update(section.data.columns)
+    columns = list(
+        dict.fromkeys(
+            column
+            for column, dtype in table.dtypes.items()
+            if column in selected and isinstance(dtype, pd.DatetimeTZDtype)
+        )
+    )
+    if columns:
+        subject = "column" if len(columns) == 1 else "columns"
+        verb = "has" if len(columns) == 1 else "have"
+        raise TypeError(
+            f"The {subject} {_join_names(columns)} {verb} dates with a timezone, "
+            "which Excel can't store. Remove the timezone before writing the "
+            "table, for example with "
+            "`table[column] = table[column].dt.tz_localize(None)`, which keeps the "
+            "local time."
+        )
+
+
+def _join_names(names: Sequence, limit: int = 5) -> str:
+    """Join the reprs of the first `limit` names, followed by the number of others."""
+    joined = ", ".join(repr(name) for name in names[:limit])
+    if len(names) > limit:
+        joined += f" and {len(names) - limit:,} more"
+    return joined
 
 
 def _warn_undefined_formats(table_template: TableTemplate) -> None:

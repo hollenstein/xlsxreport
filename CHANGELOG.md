@@ -33,6 +33,12 @@
 - A value that Excel can't hold no longer cuts the report silently. A string longer than the 32,767 characters of an Excel cell was truncated and the rest of its column was left empty; it now raises a `ValueError` that names the worksheet, the column and the cell. A value of an unsupported type, such as a list, raises a `TypeError` with the same details.
 - A table with more rows or columns than an Excel worksheet holds now raises a `ValueError` before anything is written, instead of being cut off.
 - `xlsxreport compile` no longer writes a report file when creating the report fails; an error now also names the tab.
+- The numbers infinity and minus infinity are now written as the text `inf` and `-inf` instead of aborting the report. When a section's `log2` transformation is applied, values of zero or less, including `-inf`, are still written as blank cells.
+- A table with column names that are not text, such as numbers after a transpose, now raises a `TypeError` that names them and the fix, instead of an error from a regular expression.
+- A column with timezone-aware datetimes, which Excel can't store, now raises a `TypeError` that names the column and how to remove the timezone. Columns that the template doesn't select are not checked.
+
+### Documentation
+- The documentation now explains that date columns need a template format with a date `num_format`, also for tables added with `ReportBuilder.add_table`; without it, Excel shows dates as plain numbers.
 
 ### Internal
 - Manage the project with uv, with pinned dev tools in a dependency group and a committed lock file.

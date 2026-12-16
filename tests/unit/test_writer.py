@@ -1,3 +1,4 @@
+from decimal import Decimal
 from io import BytesIO
 
 import openpyxl
@@ -367,9 +368,23 @@ class TestSectionWriter_CellValues:
         with pytest.raises(ValueError, match=r"A3.*'Column'.*'Worksheet'.*32,768"):
             self._write(pd.DataFrame({"Column": ["a", text]}))
 
-    def test_value_of_unsupported_type_raises_type_error_naming_the_column(self):
-        with pytest.raises(TypeError, match=r"A2.*'Column'.*'Worksheet'"):
-            self._write(pd.DataFrame({"Column": [[1, 2]]}))
+    def test_infinite_numbers_are_written_as_text(self):
+        worksheet = self._write(
+            pd.DataFrame({"Column": pd.Series([float("inf"), Decimal("-Infinity")], dtype="object")})
+        )
+        assert [worksheet["A2"].value, worksheet["A3"].value] == ["inf", "-inf"]
+
+    @pytest.mark.parametrize(
+        "value, match",
+        [
+            ([1, 2], "'list'"),
+            (pd.Timestamp("2026-01-01 12:00", tz="Europe/Vienna"), "timezone"),
+        ],
+        ids=["list", "timezone"],
+    )
+    def test_value_of_unsupported_type_raises_type_error_naming_the_column(self, value, match):
+        with pytest.raises(TypeError, match=rf"A2.*'Column'.*'Worksheet'.*{match}"):
+            self._write(pd.DataFrame({"Column": pd.Series([value], dtype="object")}))
 
     @pytest.mark.parametrize(
         "start_row, start_column, fits, named",

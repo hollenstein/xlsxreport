@@ -13,6 +13,7 @@ The documentation for XlsxReport is still work in progress. This file provides a
   - [4) Comparison template section](#4-comparison-template-section)
   - [5) Common optional template section parameters](#5-common-optional-template-section-parameters)
 - [The `formats` area of the table template](#the-formats-area-of-the-table-template)
+  - [Formats for date and time columns](#formats-for-date-and-time-columns)
 - [The `conditional_formats` are of the table template](#the-conditional_formats-are-of-the-table-template)
 - [The `settings` area of the table template](#the-settings-area-of-the-table-template)
 
@@ -320,6 +321,34 @@ formats:
     "text_wrap": True
   }
 ```
+
+
+### Formats for date and time columns
+
+Excel stores a date or time as a number, and shows it as a date only if the cell has a date number format (`num_format`). XlsxReport writes dates and times as real Excel dates, but it doesn't choose a number format for them. Without a date format in the template, Excel shows a date as a plain number, for example `46023` instead of 2026-01-01. Columns without a format, and the remaining columns added with `append_remaining_columns`, use the format `General`, which shows this number.
+
+To show the dates, define a format with a date `num_format` and apply it to the date columns, for example with `column_format`:
+
+```YAML
+formats:
+  date: {"align": "center", "num_format": "yyyy-mm-dd"}
+  datetime: {"align": "center", "num_format": "yyyy-mm-dd hh:mm:ss"}
+sections:
+  samples:
+    columns: ["Sample", "Sampling date", "Measured"]
+    column_format: {"Sampling date": "date", "Measured": "datetime"}
+```
+
+`ReportBuilder.add_table()` uses a simple template without number formats. It returns this template, and the table is written only when the report is built, so you can add a date format to the returned template before that:
+
+```python
+with xlsxreport.ReportBuilder("report.xlsx") as builder:
+    template = builder.add_table(table, "Samples")
+    template.formats["date"] = {"num_format": "yyyy-mm-dd"}
+    template.sections["all_columns"]["column_format"] = {"Sampling date": "date"}
+```
+
+Excel can't store a timezone. Writing a column with timezone-aware datetimes raises a `TypeError`; remove the timezone first, for example with `table["Measured"] = table["Measured"].dt.tz_localize(None)`, which keeps the local time.
 
 
 ## The `conditional_formats` are of the table template

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import decimal
+import math
+import numbers
 import warnings
 from collections.abc import Collection, Iterable, Mapping
 from typing import Protocol
@@ -63,8 +66,10 @@ class SectionWriter:
         """Write a list of `CompiledSection`s to the `worksheet` in an Excel file.
 
         Strings are always written as text, also when they start with `'='` or look
-        like a URL. An empty string `''` is written as a blank cell. Other values are
-        written with the cell type that matches their Python type.
+        like a URL. An empty string `''` is written as a blank cell. The numbers
+        infinity and minus infinity, which Excel can't store, are written as the text
+        `'inf'` and `'-inf'`. Other values are written with the cell type that matches
+        their Python type; dates and times keep the number format of their column.
 
         Args:
             worksheet: The Excel worksheet to write to.
@@ -85,7 +90,7 @@ class SectionWriter:
             ValueError: If a string is longer than the 32,767 characters that an
                 Excel cell can hold.
             TypeError: If a value has a type that can't be written to an Excel cell,
-                for example a list.
+                for example a list, or is a date or time with a timezone.
         """
         sections = list(sections)
         settings = settings if settings is not None else {}
@@ -291,7 +296,8 @@ def _write_cell(
 ) -> None:
     """Write a value to a cell, with strings always as text and `''` as a blank cell.
 
-    `header` is the header of the column, used only in error messages.
+    Infinite numbers are written as the text `'inf'` or `'-inf'`. `header` is the
+    header of the column, used only in error messages.
     """
     if isinstance(value, str):
         if value == "":
@@ -299,16 +305,32 @@ def _write_cell(
         else:
             _check_string_length(worksheet, row, column, value, header)
             return_code = worksheet.write_string(row, column, value, cell_format)
+    elif isinstance(value, numbers.Real | decimal.Decimal) and math.isinf(value):
+        text = str(float(value))  # 'inf' or '-inf'
+        return_code = worksheet.write_string(row, column, text, cell_format)
     else:
         try:
             return_code = worksheet.write(row, column, value, cell_format)
         except TypeError as error:
-            raise TypeError(
-                f"The value in cell {xl_rowcol_to_cell(row, column)} of column "
-                f"{header!r} on worksheet {worksheet.get_name()!r} has the type "
-                f"{type(value).__name__!r}, which can't be written to an Excel cell "
-                f"({error}). Convert the column to text or numbers before writing it."
-            ) from error
+            cell = (
+                f"cell {xl_rowcol_to_cell(row, column)} of column {header!r} on "
+                f"worksheet {worksheet.get_name()!r}"
+            )
+            if getattr(value, "tzinfo", None) is not None:
+                message = (
+                    f"The value in {cell} is a date or time with a timezone, which "
+                    "Excel can't store. Remove the timezone from the column before "
+                    "writing it, for example with `table[column] = "
+                    "pd.to_datetime(table[column]).dt.tz_localize(None)`, which keeps "
+                    "the local time."
+                )
+            else:
+                message = (
+                    f"The value in {cell} has the type {type(value).__name__!r}, "
+                    "which can't be written to an Excel cell. Convert the column to "
+                    "text or numbers before writing it."
+                )
+            raise TypeError(message) from error
     _check_return_code(return_code, worksheet, row, column, header)
 
 

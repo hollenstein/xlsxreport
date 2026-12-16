@@ -827,6 +827,24 @@ class TestPrepareCompiledSections:
         assert len(record) == 1
         assert len(compiled) == (1 if append_remaining else 0)
 
+    def test_non_string_column_names_raise_type_error_naming_them(self):
+        template = TableTemplate(sections={"All": {"tag": "^."}})
+        table = pd.DataFrame({"A": [1], 1: [2], 2.5: [3]})
+        with pytest.raises(TypeError, match=r"1, 2\.5.*astype\(str\)"):
+            compiler.prepare_compiled_sections(template, table)
+
+    @pytest.mark.parametrize("append_remaining, raises", [(True, True), (False, False)])
+    def test_timezone_aware_datetimes_raise_type_error_only_in_selected_columns(self, append_remaining, raises):
+        template = TableTemplate(
+            sections={"S1": {"columns": ["A"]}}, settings={"append_remaining_columns": append_remaining}
+        )
+        table = pd.DataFrame({"A": [1], "Date": pd.to_datetime(["2026-01-01"]).tz_localize("UTC")})
+        if not raises:
+            assert compiler.prepare_compiled_sections(template, table)[0].data.columns.tolist() == ["A"]
+            return
+        with pytest.raises(TypeError, match=r"'Date'.*tz_localize\(None\)"):
+            compiler.prepare_compiled_sections(template, table)
+
 
 class TestCompileSection:
     def test_correctly_compiled_sections(

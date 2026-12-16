@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import numpy as np
 import openpyxl
 import pandas as pd
 import pytest
 
 from xlsxreport.builder import ReportBuilder, TocWriter
+from xlsxreport.template import TableTemplate
 
 
 @pytest.fixture
@@ -63,6 +65,36 @@ class TestReportBuilderBuild:
         with pytest.raises(ValueError) as excinfo:
             builder.build()
         assert any("'Tab 1'" in note for note in excinfo.value.__notes__)
+
+
+class TestReportBuilderTableValues:
+    @pytest.mark.parametrize("log2, expected", [(False, ["inf", "-inf", 4]), (True, ["inf", None, 2])])
+    def test_infinite_numbers_are_written_as_text_and_minus_infinity_is_blank_after_log2(
+        self, tmp_path, log2, expected
+    ):
+        filepath = tmp_path / "report.xlsx"
+        template = TableTemplate(
+            sections={"Values": {"tag": "^Value", "log2": log2}}, settings={"evaluate_log2_transformation": False}
+        )
+        with ReportBuilder(str(filepath)) as builder:
+            builder.add_report_table(pd.DataFrame({"Value": [np.inf, -np.inf, 4.0]}), template, "Tab 1")
+        cells = [row[0] for row in openpyxl.load_workbook(filepath)["Tab 1"].iter_rows(min_row=2)]
+        assert [cell.value for cell in cells] == expected
+
+    @pytest.mark.parametrize(
+        "table, match",
+        [
+            (pd.DataFrame({0: [1], 1: [2]}), "not text"),
+            (pd.DataFrame({"Date": pd.to_datetime(["2026-01-01"]).tz_localize("UTC")}), "timezone"),
+        ],
+        ids=["non-string column names", "timezone"],
+    )
+    def test_add_table_rejects_non_string_column_names_and_timezones(self, tmp_path, table, match):
+        filepath = tmp_path / "report.xlsx"
+        with pytest.raises(TypeError, match=match):
+            with ReportBuilder(str(filepath)) as builder:
+                builder.add_table(table, "Tab 1")
+        assert not filepath.exists()
 
 
 class TestTocWriter:
