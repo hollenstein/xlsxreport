@@ -1,12 +1,35 @@
+from __future__ import annotations
+
 import errno
 import os
 import pathlib
 import shutil
 from collections.abc import Iterator
+from dataclasses import dataclass
+from typing import Literal
 
 import platformdirs
 
 APPNAME = "XlsxReport"
+
+
+@dataclass(frozen=True)
+class TemplateFile:
+    """A template file that can be used by its filename.
+
+    Attributes:
+        name: Filename of the template, used to refer to it by name.
+        path: Path to the template file.
+        source: `'user'` for a template in the user app data directory, `'bundled'`
+            for a default template bundled with the package.
+        overrides_bundled: True if a user template has the same filename as a
+            bundled template and is used instead of it. Defaults to False.
+    """
+
+    name: str
+    path: str
+    source: Literal["user", "bundled"]
+    overrides_bundled: bool = False
 
 
 def locate_appdir() -> str:
@@ -61,6 +84,29 @@ def get_template_path(template: str) -> str:
         if path.name == template:
             return path.as_posix()
     raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), template)
+
+
+def list_templates() -> list[TemplateFile]:
+    """Return the templates that can be used by filename, sorted by filename.
+
+    Lists the templates in the user app data directory and the default templates
+    bundled with the package. A user template replaces a bundled template with the
+    same filename, as in `get_template_path`, so each filename is listed once.
+
+    Returns:
+        One `TemplateFile` per filename, with the file that `get_template_path` finds
+        for that filename.
+    """
+    templates = {
+        path.name: TemplateFile(path.name, path.as_posix(), "bundled")
+        for path in _get_default_template_files()
+    }
+    bundled = set(templates)
+    user_dir = pathlib.Path(locate_appdir())
+    for name in get_appdir_templates():
+        path = (user_dir / name).as_posix()
+        templates[name] = TemplateFile(name, path, "user", name in bundled)
+    return [templates[name] for name in sorted(templates)]
 
 
 def _copy_default_templates(directory: str, overwrite: bool) -> None:

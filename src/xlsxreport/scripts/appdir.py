@@ -1,5 +1,7 @@
 """Command to setup the xlsxreport app directory and copy default template files."""
 
+from __future__ import annotations
+
 import os
 import pathlib
 
@@ -17,16 +19,25 @@ HELP = {
     "templates": "List the table template files in the app directory.",
 }
 PATH_COLOR = "yellow"
+DEPRECATION_NOTICE = (
+    "`xlsxreport appdir` is deprecated and will be removed after version 0.2.0. Use "
+    "`xlsxreport templates` instead: `templates dir` prints the template directory, "
+    "`templates list` lists the templates and `templates copy` copies one."
+)
 
 
 @click.command()
 @click.option("--setup", is_flag=True, default=False, help=HELP["setup"])
 @click.option("--overwrite", is_flag=True, default=False, help=HELP["overwrite"])
 @click.option("-r", "--reveal", is_flag=True, default=False, help=HELP["reveal"])
-@click.option("-t", "--templates", is_flag=True, default=False, help=HELP["reveal"])
+@click.option("-t", "--templates", is_flag=True, default=False, help=HELP["templates"])
 def appdir_command(setup, overwrite, reveal, templates) -> None:
-    """Locate app directory, optionally create the directory and copy default table
-    template files."""
+    """Deprecated, use `xlsxreport templates` instead.
+
+    Locate app directory, optionally create the directory and copy default table
+    template files.
+    """
+    click.echo(DEPRECATION_NOTICE, err=True)
     appdir = xlsxreport.appdir.locate_appdir()
     if setup:
         if not os.path.isdir(appdir):

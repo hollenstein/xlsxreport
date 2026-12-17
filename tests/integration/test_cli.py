@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 from click.testing import CliRunner
 
+import xlsxreport
 import xlsxreport.appdir
 from xlsxreport.scripts.cli import cli
 
@@ -15,6 +16,7 @@ TESTDATA = Path(__file__).parent / "testdata"
 TABLE = TESTDATA / "table.tsv"
 TEMPLATE = TESTDATA / "quantification_template.yaml"
 BUNDLED_TEMPLATES = ["fragpipe.yaml", "maxquant.yaml"]
+BUNDLED_TEMPLATE_DIR = Path(xlsxreport.__file__).parent / "default_templates"
 
 
 @pytest.fixture(autouse=True)
@@ -115,7 +117,10 @@ class TestValidateCommand:
 class TestAppdirCommand:
     def test_prints_the_appdir(self, appdir):
         appdir.mkdir()
-        assert invoke("appdir").strip() == appdir.as_posix()
+        result = CliRunner().invoke(cli, ["appdir"])
+        assert result.exit_code == 0
+        assert result.stdout.strip() == appdir.as_posix()
+        assert "`xlsxreport appdir` is deprecated" in result.stderr
 
     def test_setup_copies_the_bundled_templates_into_an_empty_appdir(self, appdir):
         invoke("appdir", "--setup")
@@ -128,3 +133,76 @@ class TestAppdirCommand:
         edited_template.write_text("edited", encoding="utf-8")
         invoke("appdir", "--setup", *options)
         assert (edited_template.read_text(encoding="utf-8") != "edited") == overwritten
+
+
+class TestTemplatesListCommand:
+    def test_lists_bundled_templates(self):
+        assert invoke("templates", "list").splitlines() == [f"{name}  bundled" for name in BUNDLED_TEMPLATES]
+
+    def test_lists_user_templates_and_notes_overridden_bundled_ones(self, appdir):
+        appdir.mkdir()
+        shutil.copy(TEMPLATE, appdir / BUNDLED_TEMPLATES[0])
+        shutil.copy(TEMPLATE, appdir / "custom.yaml")
+        assert invoke("templates", "list").splitlines() == [
+            "custom.yaml  user",
+            f"{BUNDLED_TEMPLATES[0]}  user (overrides bundled)",
+            f"{BUNDLED_TEMPLATES[1]}  bundled",
+        ]
+
+
+class TestTemplatesCopyCommand:
+    @pytest.mark.parametrize(
+        "dest, copied", [(None, "fragpipe.yaml"), ("out", "out/fragpipe.yaml"), ("new.yaml", "new.yaml")]
+    )
+    def test_copies_template_to_destination(self, tmp_path, monkeypatch, dest, copied):
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "out").mkdir()
+        invoke("templates", "copy", "fragpipe.yaml", *([dest] if dest else []))
+        assert (tmp_path / copied).read_bytes() == (BUNDLED_TEMPLATE_DIR / "fragpipe.yaml").read_bytes()
+
+    @pytest.mark.parametrize("options, exit_code", [([], 1), (["--overwrite"], 0)])
+    def test_existing_file_is_replaced_only_with_overwrite(self, tmp_path, options, exit_code):
+        target = tmp_path / "fragpipe.yaml"
+        target.write_text("edited", encoding="utf-8")
+        result = CliRunner().invoke(cli, ["templates", "copy", "fragpipe.yaml", str(tmp_path), *options])
+        assert result.exit_code == exit_code
+        assert (target.read_text(encoding="utf-8") != "edited") == bool(options)
+
+    def test_copies_the_user_template_that_overrides_a_bundled_one(self, tmp_path, appdir):
+        appdir.mkdir()
+        shutil.copy(TEMPLATE, appdir / "fragpipe.yaml")
+        invoke("templates", "copy", "fragpipe.yaml", tmp_path / "copy.yaml")
+        assert (tmp_path / "copy.yaml").read_bytes() == TEMPLATE.read_bytes()
+
+    @pytest.mark.parametrize(
+        "name, dest, message",
+        [
+            ("missing.yaml", ".", "Unknown template 'missing.yaml'"),
+            ("fragpipe.yaml", "missing/", "does not exist"),
+            ("custom.yaml", "appdir", "cannot be copied onto itself"),
+        ],
+    )
+    def test_fails_without_copying(self, tmp_path, appdir, monkeypatch, name, dest, message):
+        appdir.mkdir()
+        shutil.copy(TEMPLATE, appdir / "custom.yaml")
+        monkeypatch.chdir(tmp_path)
+        result = CliRunner().invoke(cli, ["templates", "copy", name, dest])
+        assert result.exit_code == 1
+        assert message in result.output
+        assert sorted(path.name for path in tmp_path.iterdir()) == ["appdir"]
+        assert (appdir / "custom.yaml").read_bytes() == TEMPLATE.read_bytes()
+
+
+class TestTemplatesDirCommand:
+    @pytest.mark.parametrize("options, launched", [([], []), (["--reveal"], [True])])
+    def test_prints_and_creates_the_appdir(self, appdir, monkeypatch, options, launched):
+        launches = []
+        monkeypatch.setattr("click.launch", lambda path: launches.append(Path(path) == appdir))
+        assert invoke("templates", "dir", *options).strip() == appdir.as_posix()
+        assert appdir.is_dir()
+        assert launches == launched
+
+
+class TestVersionOption:
+    def test_prints_the_installed_version(self):
+        assert invoke("--version").strip().endswith(xlsxreport.__version__)

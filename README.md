@@ -79,23 +79,27 @@ pip uninstall xlsxreport
 
 ### Setting up the application data directory
 
-The default templates bundled with XlsxReport can be used by name directly after installation. If you want to customize them or store your own templates so they can be used by name, you can set up the local application data directory. Running the following command creates a new XlsxReport folder in the local user application data directory, for example "C:/User/user_name/AppData/Local/XlsxReport" on Windows 10, and copies the default table templates into it (templates in the application data directory take precedence over the bundled ones):
+The default templates bundled with XlsxReport can be used by name directly after installation. If you want to customize them or store your own templates so they can be used by name, put them in the XlsxReport folder of the local user application data directory, for example "C:/Users/user_name/AppData/Local/XlsxReport" on Windows. Templates in this directory take precedence over bundled templates with the same filename.
+
+The following command prints the path of this directory and creates it if it does not exist yet. Including the `--reveal` flag also opens it in the file explorer:
 
 ```shell
-xlsxreport appdir --setup
+xlsxreport templates dir --reveal
 ```
 
-To view the path to the application data directory, you can run the following command:
+To list the templates that can be used by name, and whether they are bundled or in the application data directory, run:
 
 ```shell
-xlsxreport appdir
+xlsxreport templates list
 ```
 
-Including the `--reveal` flag will open the application data directory in the file explorer:
+To copy a template, for example a bundled template that you want to customize, run the following command with the template name and the destination, a file or a directory (by default the current directory). Pass the path printed by `xlsxreport templates dir` as destination to store the copy in the application data directory:
 
 ```shell
-xlsxreport appdir --reveal
+xlsxreport templates copy maxquant.yaml <destination>
 ```
+
+> _**NOTE:** The `xlsxreport appdir` command is deprecated and will be removed after version 0.2.0. Use the `xlsxreport templates` commands instead._
 
 
 ### Installation when using Anaconda
@@ -118,7 +122,7 @@ For more information about the **command line interface**, you can run the follo
 xlsxreport --help
 ```
 
-To get help for a specific command (`appdir`, `compile`, or `validate`), you can run:
+To get help for a specific command (`compile`, `templates`, or `validate`), you can run:
 
 ```shell
 xlsxreport <command> --help

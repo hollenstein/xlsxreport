@@ -67,8 +67,8 @@ jobs:
         TAG: ${{ github.ref_name }}
       run: |
         version="${TAG#v}"
-        # XlsxReport has no --version option, so read __version__ from the wheel
-        # in an isolated environment; -I keeps the checkout off the import path.
+        # Read __version__ from the wheel in an isolated environment; -I keeps
+        # the checkout off the import path.
         installed_version=$(uv run --isolated --no-project --with "./dist/xlsxreport-$version-py3-none-any.whl" \
           python -I -c "import xlsxreport; print(xlsxreport.__version__)")
         if [ "$installed_version" != "$version" ]; then

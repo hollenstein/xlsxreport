@@ -10,6 +10,8 @@
 - `TableTemplate.from_yaml` creates a template from the text of a YAML template and checks it like `TableTemplate.load`.
 - Compiling a table emits a `TemplateWarning` when a section has an empty header or the same header for several of its columns, for example after `remove_tag`. The same header in different sections, such as `P-value` in each comparison group, is not reported.
 - Compiling a table emits a `UserWarning` when the table has an index that is not written to the report: a named index, a `MultiIndex` or an index of values that are not integers. Call `table.reset_index()` to keep it.
+- `xlsxreport templates` commands: `templates list` lists the templates that can be used by name and whether they are bundled or in the user template directory (the application data directory), noting when a user template overrides a bundled one. `templates copy NAME [DEST]` copies a template to a file or directory, by default the current directory, and replaces an existing file only with `--overwrite`. `templates dir` prints the user template directory, creates it if it does not exist, and opens it with `--reveal`.
+- `xlsxreport --version` prints the installed version.
 
 ### Changed
 - The warnings about undefined format names and about no matching template section are now `TemplateWarning`s. They are still `UserWarning`s, so existing warning filters keep working.
@@ -20,6 +22,9 @@
 - Loading or creating a `TableTemplate` emits a `TemplateWarning` for unknown top-level keys (such as `groups` and `args` from before 0.1.0), unknown settings, and format descriptions that xlsxwriter does not accept. Before, these were ignored silently. Format names that are used but not defined are still only reported when a table is compiled.
 - Breaking: `template.sections.add`, `insert` and item assignment store a copy of a `TemplateSection` that is passed to them. Before, the template and the caller shared the section, so changing one changed the other, also when the same section was added to two templates.
 - Breaking: `TemplateSection` and `template.sections.add`, `insert` and item assignment raise a `TemplateError` that names the invalid parameters (and the section), instead of a generic `ValueError`, or a `TypeError` when the parameters were not a dictionary.
+
+### Deprecated
+- `xlsxreport appdir` prints a deprecation notice and will be removed after 0.2.0. Use the `xlsxreport templates` commands instead. Its `-t/--templates` option now shows its own help text instead of the one of `--reveal`.
 
 ### Removed
 - Breaking: the old validation API in `xlsxreport.validate` (`ErrorLevel`, `ValidationError`, `ValidationErrorType`, `MainSections` and the `validate_*` functions) and `xlsxreport.schemas.TEMPLATE_SCHEMA`. Use `xlsxreport.check_template` instead.
