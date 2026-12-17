@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- The exceptions `XlsxReportError` and `TemplateError` (a `ValueError`) and the warning `TemplateWarning` (a `UserWarning`) are exported from `xlsxreport`.
+
+### Changed
+- The warnings about undefined format names and about no matching template section are now `TemplateWarning`s. They are still `UserWarning`s, so existing warning filters keep working.
+
 ## [0.1.2] - 2026-12-16
 
 Correctness fixes; now requires Python 3.12 or higher

@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 
 import xlsxreport.compiler as compiler
+from xlsxreport.exceptions import TemplateWarning
 from xlsxreport.template import TableTemplate, TemplateSection
 
 
@@ -786,7 +787,7 @@ class TestPrepareCompiledSections:
     def test_warns_about_undefined_format_names(self, section_params, format_name):
         template = TableTemplate(sections={"My section": section_params})
         table = pd.DataFrame({"Column 1": [1], "P ex1 vs ex2": [1], "P ex1 vs ex3": [2]})
-        with pytest.warns(UserWarning, match="My section") as record:
+        with pytest.warns(TemplateWarning, match="My section") as record:
             compiler.prepare_compiled_sections(template, table)
         assert len(record) == 1
         assert format_name in str(record[0].message)
@@ -803,7 +804,7 @@ class TestPrepareCompiledSections:
             }
         )
         table = pd.DataFrame({"Column 1": [1]})
-        with pytest.warns(UserWarning, match="Unmatched") as record:
+        with pytest.warns(TemplateWarning, match="Unmatched") as record:
             compiler.prepare_compiled_sections(template, table)
         assert len(record) == 1
         assert "missing_fmt" in str(record[0].message)
@@ -822,7 +823,7 @@ class TestPrepareCompiledSections:
             settings={"append_remaining_columns": append_remaining},
         )
         table = pd.DataFrame({"Other": [1]})
-        with pytest.warns(UserWarning, match=expected_match) as record:
+        with pytest.warns(TemplateWarning, match=expected_match) as record:
             compiled = compiler.prepare_compiled_sections(template, table)
         assert len(record) == 1
         assert len(compiled) == (1 if append_remaining else 0)

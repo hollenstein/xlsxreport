@@ -12,6 +12,7 @@ from typing import Protocol, cast
 import numpy as np
 import pandas as pd
 
+from xlsxreport.exceptions import TemplateWarning
 from xlsxreport.template import SectionCategory
 
 BORDER_TYPE: int = 2  # 2 = thick line, see xlsxwriter.format.Format().set_border()
@@ -333,7 +334,7 @@ def prepare_compiled_sections(
     sections. Sections with columns but without rows are kept. Finally, the borders of
     sections with "border" are added to their first and last remaining column.
 
-    Emits a `UserWarning` for each undefined format or conditional format name
+    Emits a `TemplateWarning` for each undefined format or conditional format name
     referenced by a template section, and if no template section matches any column in
     the table.
 
@@ -366,7 +367,7 @@ def prepare_compiled_sections(
                 "column in the table. Check that the template matches the table's "
                 "column names."
             )
-        warnings.warn(message, UserWarning, stacklevel=2)
+        warnings.warn(message, TemplateWarning, stacklevel=2)
     if table_template.settings["append_remaining_columns"]:
         remaining_section = compile_remaining_column_section(
             table_template, compiled_sections, table
@@ -1052,7 +1053,7 @@ def _warn_undefined_formats(table_template: TableTemplate) -> None:
                     f"Section {section_name!r} uses undefined format {name!r}; "
                     f"falling back to the default format. Define {name!r} in the "
                     "template's 'formats' or fix the name.",
-                    UserWarning,
+                    TemplateWarning,
                     stacklevel=3,
                 )
 
@@ -1069,7 +1070,7 @@ def _warn_undefined_formats(table_template: TableTemplate) -> None:
                     f"{name!r}; no conditional format will be applied. Define "
                     f"{name!r} in the template's 'conditional_formats' or fix the "
                     "name.",
-                    UserWarning,
+                    TemplateWarning,
                     stacklevel=3,
                 )
 

@@ -14,6 +14,9 @@ Exposes the following functions and classes:
     - ReportBuilder (class): Provides an interface for building multi-tab Excel reports.
     - SectionWriter (class): Provides an interface for writing a list of
         `CompiledSection`s to an Excel file by using the `xlsxwriter` package.
+    - XlsxReportError (class): Base class of the errors raised by XlsxReport.
+    - TemplateError (class): Raised for an invalid template. Subclasses ValueError.
+    - TemplateWarning (class): Warning about a template or how it matches a table.
 """
 
 from importlib.metadata import PackageNotFoundError, version
@@ -21,6 +24,7 @@ from importlib.metadata import PackageNotFoundError, version
 from xlsxreport.appdir import get_template_path
 from xlsxreport.builder import ReportBuilder
 from xlsxreport.compiler import prepare_compiled_sections
+from xlsxreport.exceptions import TemplateError, TemplateWarning, XlsxReportError
 from xlsxreport.template import TableTemplate
 from xlsxreport.writer import SectionWriter
 
@@ -28,6 +32,9 @@ __all__ = [
     "ReportBuilder",
     "SectionWriter",
     "TableTemplate",
+    "TemplateError",
+    "TemplateWarning",
+    "XlsxReportError",
     "get_template_path",
     "prepare_compiled_sections",
 ]
