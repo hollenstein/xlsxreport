@@ -2,82 +2,38 @@
 
 Main API functions:
 - check_template(template: str | os.PathLike | Mapping) -> list[TemplateIssue]
-- validate_template_file_integrity(filepath: str)  (used by `TableTemplate`)
-- validate_document_entry_types(template_document: dict)  (used by `TableTemplate`)
-- validate_template_content(template_document: dict)
+
+Used by `TableTemplate` and `TemplateSection`, so that they check templates in the
+same way as `check_template`:
+- check_template_text(text: str) -> tuple[Any, list[TemplateIssue]]
+- check_template_document(document: Any) -> list[TemplateIssue]
+- check_section(section: Any) -> list[TemplateIssue]
+- raise_template_issues(issues: list[TemplateIssue], subject: str) -> None
 """
 
 from __future__ import annotations
 
-import logging
 import os
 import re
 import warnings
 from collections.abc import Callable, Container, Hashable, Mapping
 from dataclasses import dataclass
 from difflib import get_close_matches
-from enum import Enum, IntEnum
+from enum import Enum
 from typing import Any
 
 import cerberus  # type: ignore
 import xlsxwriter  # type: ignore
 import yaml
 
+from xlsxreport.exceptions import TemplateError, TemplateWarning
 from xlsxreport.schemas import (
+    MAIN_SECTIONS,
     SECTION_CATEGORY_SCHEMAS,
     SETTINGS_SCHEMA,
-    TEMPLATE_SCHEMA,
     SectionCategory,
     identify_section_category,
 )
-
-
-class MainSections(Enum):
-    SECTIONS = "sections"
-    FORMATS = "formats"
-    CONDITIONAL_FORMATS = "conditional_formats"
-    SETTINGS = "settings"
-
-
-SPECIAL_FORMATS = ["header", "supheader"]
-
-
-class ErrorLevel(IntEnum):
-    INFO = logging.INFO
-    WARNING = logging.WARNING
-    ERROR = logging.ERROR
-    CRITICAL = logging.CRITICAL
-
-
-class ValidationErrorType(Enum):
-    UNKNOWN_PARAMTER = "unknown parameter"
-    MISSING_PARAMETER = "missing parameter"
-    INVALID_VALUE_TYPE = "invalid value type"
-    INVALID_FORMAT = "invalid format description"
-    UNDEFINED_FORMAT = "format not defined"
-    UNUSED_FORMAT = "format not used"
-    TYPE_ERROR = "type error"
-    FILE_ERROR = "file error"
-
-
-@dataclass
-class ValidationError:
-    error_type: ValidationErrorType
-    error_level: ErrorLevel
-    field: tuple[Hashable, ...]
-    description: str
-
-    def __post_init__(self):
-        if isinstance(self.field, str):
-            raise Exception()
-
-    @property
-    def message(self) -> str:
-        field_string = ".".join([str(f) for f in self.field])
-        return f"[{self.error_level.name}] {field_string}: {self.description}"
-
-    def __repr__(self) -> str:
-        return self.message
 
 
 class IssueLevel(Enum):
@@ -128,7 +84,7 @@ def check_template(template: str | os.PathLike | Mapping) -> list[TemplateIssue]
         TypeError: If `template` is neither a path nor a mapping.
     """
     if isinstance(template, Mapping):
-        return _check_document(template)
+        return check_template_document(template)
     if not isinstance(template, str | os.PathLike):
         raise TypeError(
             "'template' must be a file path or a mapping, "
@@ -139,14 +95,19 @@ def check_template(template: str | os.PathLike | Mapping) -> list[TemplateIssue]
     return issues
 
 
-def check_template_text(text: str) -> tuple[Any, list[TemplateIssue]]:
+def check_template_text(
+    text: str, *, undefined_formats: bool = True
+) -> tuple[Any, list[TemplateIssue]]:
     """Parse the YAML text of a table template and check it.
 
     `check_template` uses this for files. It is also the reading step of
-    `TableTemplate`, so that files are read and checked in one way.
+    `TableTemplate.load`, so that files are read and checked in one way.
 
     Args:
         text: The content of a template YAML file.
+        undefined_formats: If True, warns about format names that sections use but
+            the template does not define. `TableTemplate` leaves these warnings to the
+            compiler. Defaults to True.
 
     Returns:
         The parsed document, or None if the text is not valid YAML, and the list of
@@ -161,390 +122,173 @@ def check_template_text(text: str) -> tuple[Any, list[TemplateIssue]]:
         return None, [_syntax_error_issue(error)]
     finally:
         loader.dispose()
-    return document, issues + _check_document(document)
-
-
-def validate_template_file_integrity(filepath: str) -> list[ValidationError]:
-    """Validate the integrity of a table template YAML file.
-
-    All reported errors are of level CRITICAL, since a YAML template containing file
-    integrity errors cannot be imported as a `xlsxreport.TableTemplate`.
-
-    This function checks if the specified filepath can be loaded as a YAML file and if
-    the root of the YAML document is a dictionary. It does currently not check for
-    duplicated keys in the YAML document.
-
-    Args:
-        filepath: The path to a YAML file.
-
-    Returns:
-        A list of `ValidationError`s of type FILE_ERROR and level CRITICAL. Each entry
-        corresponds to a problem with the specified filepath. If the list is empty, the
-        filepath can be loaded as a YAML file and the root of the YAML document is a
-        dictionary.
-    """
-    if errors := validate_template_file_loading(filepath):
-        return errors
-
-    with open(filepath, encoding="utf-8") as file:
-        template_document = yaml.safe_load(file)
-    if errors := validate_template_document_root_type(template_document):
-        return errors
-
-    return []
-
-
-def validate_document_entry_types(template_document: dict) -> list[ValidationError]:
-    """Check if the types of the values in the YAML document are correct.
-
-    All reported type errors are of level CRITICAL, since a table template containing
-    type errors will result in the Excel table generation to fail.
-
-    Args:
-        template_document: A dictionary representation of a `TableTemplate`. The values
-            of the keys "sections", "formats", "conditional_formats", and "settings" are
-            validated according to the `TEMPLATE_SCHEMA`.
-
-    Returns:
-        A list of `ValidationError`s of type TYPE_ERROR and level CRITICAL. Each entry
-        corresponds to a value in the YAML document that has an incorrect type. If the
-        list is empty, the types of the values in the YAML document are correct.
-    """
-    validator = cerberus.Validator()
-    validator.allow_unknown = True
-    validator.require_all = False
-    validator.validate(template_document, TEMPLATE_SCHEMA)
-
-    errors = []
-    for field, description in _flatten_cerberus_errors(validator.errors):
-        error = ValidationError(
-            ValidationErrorType.TYPE_ERROR, ErrorLevel.CRITICAL, field, description
-        )
-        errors.append(error)
-    return errors
-
-
-def validate_template_content(template_document: dict) -> list[ValidationError]:
-    """Validate the content of a table template YAML file.
-
-    Reported `ValidationError`s are of level INFO, WARNING or ERROR, depending on the
-    severity of the problem. INFO level errors do not indicate any problems but are only
-    reported for information. WARNING level errors indicate that the template content is
-    not optimal. ERROR level errors indicate that the template content is not valid. A
-    table template containing ERROR level errors can still be imported as a
-    `TableTemplate` and be used to generate an Excel table, however, the Excel table
-    generation will not work as expected.
-
-    Args:
-        template_document: A dictionary representation of a `TableTemplate`. The keys
-            "sections", "formats", "conditional_formats", and "settings" are used to
-            validate the template content.
-
-    Returns:
-        A list of `ValidationError`s. Each entry corresponds to a problem with the
-        template content. If the list is empty, no problems were found.
-    """
-    formats_section = template_document.get(MainSections.FORMATS.value, {})
-    conditional_formats_section = template_document.get(
-        MainSections.CONDITIONAL_FORMATS.value, {}
+    return document, issues + check_template_document(
+        document, undefined_formats=undefined_formats
     )
-    settings_section = template_document.get(MainSections.SETTINGS.value, {})
-
-    error_lists = [
-        # main sections
-        validate_expected_main_sections(template_document),
-        validate_unexpected_main_sections(template_document),
-        # individual sections
-        validate_format_descriptions(formats_section),
-        validate_conditional_format_descriptions(conditional_formats_section),
-        validate_expected_settings_parameters(settings_section),
-        validate_unexpected_settings_parameters(settings_section),
-        # Todo - validation of section entries is missing
-        # 1) check if all sections contain only known parameters (WARNING)
-        # 2) check if all sections can be assigned a known category (ERROR)
-        # Could also get a "formats" and a "sections" dictionary instead of a
-        # template_document
-        validate_unused_formats(template_document),
-        validate_undefined_formats(template_document),
-        validate_special_formats_defined(template_document),
-        validate_unused_conditional_formats(template_document),
-        validate_undefined_conditional_formats(template_document),
-    ]
-    errors = [item for error_list in error_lists for item in error_list]
-    return errors
 
 
-# YAML INTEGRITY VALIDATION
-def validate_template_file_loading(filepath: str) -> list[ValidationError]:
-    """Check if the specified filepath can be loaded as a YAML file
+def check_template_document(
+    document: Any, *, undefined_formats: bool = True
+) -> list[TemplateIssue]:
+    """Check a parsed template document and return all its errors and warnings.
 
     Args:
-        filepath: The path to a YAML file.
+        document: The parsed template document, usually a mapping.
+        undefined_formats: If True, warns about format names that sections use but
+            the template does not define. Defaults to True.
 
     Returns:
-        A list of `ValidationError`s of type FILE_ERROR and level CRITICAL. Each entry
-        corresponds to a problem with the specified file. If the list is empty, the
-        filepath can be loaded as a YAML file.
+        A list of `TemplateIssue`s, empty if the document has no problems.
     """
-    try:
-        with open(filepath, encoding="utf-8") as file:
-            _ = yaml.safe_load(file)
-    except yaml.YAMLError as err:
-        description = f"invalid syntax, cannot parse file '{filepath}':\n{err}"
-        error = ValidationError(
-            ValidationErrorType.FILE_ERROR,
-            ErrorLevel.CRITICAL,
-            ("yaml file",),
-            description,
-        )
-        return [error]
-
-    return []
-
-
-def validate_template_document_root_type(
-    template_document: dict | Any,
-) -> list[ValidationError]:
-    """Check if the root of the YAML document is a dictionary.
-
-    Args:
-        template_document: An imported YAML document.
-
-    Returns:
-        If the template document is not a dictionary, a list containing a single
-        `ValidationError` is returned. The error type is TYPE_ERROR and the error level
-        is CRITICAL. An empty list is returned if the template document is a dictionary.
-    """
-    if not isinstance(template_document, dict):
-        field = ("root",)
-        description = (
-            f"The YAML document must be a dictionary at its root, not a "
-            f"'{type(template_document).__name__}'"
-        )
-        error = ValidationError(
-            ValidationErrorType.TYPE_ERROR, ErrorLevel.CRITICAL, field, description
-        )
-        return [error]
-    return []
-
-
-# VALIDATE WHICH MAIN SECTIONS ARE PRESENT
-def validate_expected_main_sections(template_document: dict) -> list[ValidationError]:
-    """Check if all expected main sections are present."""
-    errors = []
-    for main_section in [e.value for e in MainSections]:
-        if main_section not in template_document:
-            error = ValidationError(
-                ValidationErrorType.MISSING_PARAMETER,
-                ErrorLevel.WARNING,
-                (main_section,),
-                "Expected main section missing",
+    if not isinstance(document, Mapping):
+        return [
+            TemplateIssue(
+                IssueLevel.ERROR,
+                (),
+                "The template must be a mapping with the keys 'sections', 'formats', "
+                "'conditional_formats' and 'settings', but it is "
+                f"{_describe_value(document)}.",
             )
-            errors.append(error)
-    return errors
+        ]
 
+    issues: list[TemplateIssue] = []
+    for key in document:
+        if key not in MAIN_SECTIONS:
+            issues.append(_unknown_main_section_issue(key))
 
-def validate_unexpected_main_sections(template_document: dict) -> list[ValidationError]:
-    """Check if only allowed main sections are present."""
-    errors = []
-    for main_section in template_document:
-        if main_section not in [e.value for e in MainSections]:
-            error = ValidationError(
-                ValidationErrorType.UNKNOWN_PARAMTER,
-                ErrorLevel.WARNING,
-                (main_section,),
-                "Unexpected main section",
+    main_sections: dict[str, Mapping] = {}
+    for name in MAIN_SECTIONS:
+        value = document.get(name)
+        # An empty main section counts as a missing one, as it did before.
+        if value is None:
+            continue
+        if not isinstance(value, Mapping):
+            issues.append(
+                TemplateIssue(
+                    IssueLevel.ERROR,
+                    (name,),
+                    f"'{name}' must be a mapping, but it is {_describe_value(value)}.",
+                )
             )
-            errors.append(error)
-    return errors
+            continue
+        main_sections[name] = value
 
-
-# FORMAT VALIDATION
-def validate_unused_formats(template_document: dict) -> list[ValidationError]:
-    """Check if all defined formats, except special ones, are used in the template."""
-
-    used_formats = _retrieve_used_formats(
-        template_document.get(MainSections.SECTIONS.value, {})
+    sections = main_sections.get("sections", {})
+    formats = main_sections.get("formats", {})
+    conditional_formats = main_sections.get("conditional_formats", {})
+    issues.extend(_check_settings(main_sections.get("settings", {})))
+    issues.extend(
+        _check_format_descriptions(formats, "formats", "format", _invalid_format_names)
     )
-    defined_formats = set(template_document.get(MainSections.FORMATS.value, {}))
-    unused_formats = defined_formats.difference(used_formats)
-    unused_formats = unused_formats.difference(SPECIAL_FORMATS)
-
-    errors = []
-    for unused_format in unused_formats:
-        error = ValidationError(
-            ValidationErrorType.UNUSED_FORMAT,
-            ErrorLevel.INFO,
-            (MainSections.FORMATS.value, unused_format),
-            "Format defined but not used",
+    issues.extend(
+        _check_format_descriptions(
+            conditional_formats,
+            "conditional_formats",
+            "conditional format",
+            _invalid_conditional_format_names,
         )
-        errors.append(error)
-    return errors
-
-
-def validate_undefined_formats(template_document: dict) -> list[ValidationError]:
-    """Check if all used formats are defined in the template."""
-    used_formats = _retrieve_used_formats(
-        template_document.get(MainSections.SECTIONS.value, {})
     )
-    defined_formats = set(template_document.get(MainSections.FORMATS.value, {}))
-    undefined_formats = used_formats.difference(defined_formats)
-
-    errors = []
-    for undefined_format in undefined_formats:
-        error = ValidationError(
-            ValidationErrorType.UNDEFINED_FORMAT,
-            ErrorLevel.ERROR,
-            (MainSections.FORMATS.value, undefined_format),
-            "Format referenced but not defined, falling back to the default format",
-        )
-        errors.append(error)
-    return errors
+    for name, section in sections.items():
+        issues.extend(_check_named_section(name, section))
+        if undefined_formats and isinstance(section, Mapping):
+            issues.extend(
+                _undefined_format_issues(name, section, formats, conditional_formats)
+            )
+    return issues
 
 
-def validate_special_formats_defined(template_document: dict) -> list[ValidationError]:
-    """Check if the special formats are defined in the template."""
-    defined_formats = set(template_document.get(MainSections.FORMATS.value, {}))
-    undefined_special_formats = set(SPECIAL_FORMATS).difference(defined_formats)
+def check_section(section: Any) -> list[TemplateIssue]:
+    """Check the parameters of one template section.
 
-    errors = []
-    for undefined_format in undefined_special_formats:
-        error = ValidationError(
-            ValidationErrorType.UNDEFINED_FORMAT,
-            ErrorLevel.INFO,
-            (MainSections.FORMATS.value, undefined_format),
-            "Format not defined, falling back to the default format",
-        )
-        errors.append(error)
-    return errors
+    Format names are not checked, because a section alone has no formats.
 
+    Args:
+        section: The parameters of a template section, usually a mapping.
 
-def validate_unused_conditional_formats(
-    template_document: dict,
-) -> list[ValidationError]:
-    """Check if all defined conditional formats are used in the template."""
-    used_formats = _retrieve_used_conditional_formats(
-        template_document.get(MainSections.SECTIONS.value, {})
-    )
-    defined_formats = set(
-        template_document.get(MainSections.CONDITIONAL_FORMATS.value, {})
-    )
-    unused_formats = defined_formats.difference(used_formats)
+    Returns:
+        A list of `TemplateIssue`s with paths relative to the section, empty if the
+        section is valid.
+    """
+    if not isinstance(section, Mapping):
+        return [
+            TemplateIssue(
+                IssueLevel.ERROR,
+                (),
+                "A section must be a mapping of section parameters, but it is "
+                f"{_describe_value(section)}.",
+            )
+        ]
 
-    errors = []
-    for unused_format in unused_formats:
-        error = ValidationError(
-            ValidationErrorType.UNUSED_FORMAT,
-            ErrorLevel.INFO,
-            (MainSections.CONDITIONAL_FORMATS.value, unused_format),
-            "Conditional format defined but not used",
-        )
-        errors.append(error)
-    return errors
+    category = identify_section_category(section)
+    if category is SectionCategory.UNKNOWN:
+        found = [param for param in _SELECTING_PARAMS if param in section]
+        found_text = ", ".join(repr(param) for param in found) or "none of them"
+        return [
+            TemplateIssue(
+                IssueLevel.ERROR,
+                (),
+                "The section needs 'columns' (standard section), 'tag' (tag section), "
+                "'tag' and 'labels' (label tag section) or 'tag' and 'columns' "
+                f"(comparison section), but it has {found_text}.",
+            )
+        ]
 
+    schema = SECTION_CATEGORY_SCHEMAS[category]
+    kind = _SECTION_KIND_DESCRIPTIONS[category]
+    issues: list[TemplateIssue] = []
+    for param in section:
+        if param in schema:
+            continue
+        if param in _ALL_SECTION_PARAMS:
+            message = f"Parameter {param!r} is not allowed in {kind}."
+        else:
+            message = f"Unknown parameter {param!r}."
+            if matches := get_close_matches(str(param), sorted(schema), n=1):
+                message += f" Did you mean {matches[0]!r}?"
+        issues.append(TemplateIssue(IssueLevel.ERROR, (param,), message))
 
-def validate_undefined_conditional_formats(
-    template_document: dict,
-) -> list[ValidationError]:
-    """Check if all used conditional formats are defined in the template."""
-    used_formats = _retrieve_used_conditional_formats(
-        template_document.get(MainSections.SECTIONS.value, {})
-    )
-    defined_formats = set(
-        template_document.get(MainSections.CONDITIONAL_FORMATS.value, {})
-    )
-    undefined_formats = used_formats.difference(defined_formats)
+    validator = cerberus.Validator(require_all=False, allow_unknown=False)
+    allowed = {param: value for param, value in section.items() if param in schema}
+    if not validator.validate(allowed, schema):
+        issues.extend(_cerberus_issues(validator, (), "parameter"))
 
-    errors = []
-    for undefined_format in undefined_formats:
-        error = ValidationError(
-            ValidationErrorType.UNDEFINED_FORMAT,
-            ErrorLevel.ERROR,
-            (MainSections.CONDITIONAL_FORMATS.value, undefined_format),
-            "Conditional format referenced but not defined, format will not be applied",
-        )
-        errors.append(error)
-    return errors
-
-
-def validate_format_descriptions(formats_section: dict) -> list[ValidationError]:
-    """Check if all format descriptions match valid Excel formats."""
-    workbook = xlsxwriter.Workbook()
-    errors = []
-    for format_name, format_description in formats_section.items():
+    if category in (SectionCategory.TAG, SectionCategory.LABEL_TAG) and isinstance(
+        section["tag"], str
+    ):
         try:
-            workbook.add_format(format_description)
-        except (AttributeError, TypeError, ValueError):
-            error = ValidationError(
-                ValidationErrorType.INVALID_FORMAT,
-                ErrorLevel.ERROR,
-                (MainSections.FORMATS.value, format_name),
-                "Invalid format description",
+            re.compile(section["tag"])
+        except re.error as error:
+            issues.append(
+                TemplateIssue(
+                    IssueLevel.ERROR,
+                    ("tag",),
+                    f"Parameter 'tag' is not a valid regular expression: {error}. Tag "
+                    "sections read 'tag' as a regular expression, so escape special "
+                    "characters such as '(' with a backslash.",
+                )
             )
-            errors.append(error)
-    return errors
+    return issues
 
 
-def validate_conditional_format_descriptions(
-    formats_section: dict,
-) -> list[ValidationError]:
-    """Check if all conditional format descriptions match valid Excel formats."""
-    workbook = xlsxwriter.Workbook()
-    worksheet = workbook.add_worksheet()
-    errors = []
-    for format_name, format_description in formats_section.items():
-        try:
-            with warnings.catch_warnings():
-                warnings.simplefilter("error")
-                worksheet.conditional_format("A1:B2", format_description)
-        except (AttributeError, KeyError, TypeError, ValueError, Warning):
-            error = ValidationError(
-                ValidationErrorType.INVALID_FORMAT,
-                ErrorLevel.ERROR,
-                (MainSections.CONDITIONAL_FORMATS.value, format_name),
-                "Invalid format description",
-            )
-            errors.append(error)
-    return errors
+def raise_template_issues(issues: list[TemplateIssue], subject: str) -> None:
+    """Raise one `TemplateError` for all errors, or emit the warnings.
 
+    Args:
+        issues: The issues of a template or section check.
+        subject: What was checked, for the error message, for example "The template".
 
-# SETTINGS VALIDATION
-def validate_expected_settings_parameters(
-    settings_section: dict,
-) -> list[ValidationError]:
-    """Check if only allowed settings parameters are present."""
-    errors = []
-    for field_name, description in SETTINGS_SCHEMA.items():
-        if field_name not in settings_section:
-            message = (
-                "Missing parameter, falling back to the default value "
-                f"`{description['default']}`"
-            )
-            error = ValidationError(
-                ValidationErrorType.MISSING_PARAMETER,
-                ErrorLevel.INFO,
-                (MainSections.SETTINGS.value, field_name),
-                message,
-            )
-            errors.append(error)
-    return errors
-
-
-def validate_unexpected_settings_parameters(
-    settings_section: dict,
-) -> list[ValidationError]:
-    """Check if all settings parameters are allowed."""
-    errors = []
-    for field_name in settings_section:
-        if field_name not in SETTINGS_SCHEMA:
-            error = ValidationError(
-                ValidationErrorType.UNKNOWN_PARAMTER,
-                ErrorLevel.WARNING,
-                (MainSections.SETTINGS.value, field_name),
-                "Unknown parameter",
-            )
-            errors.append(error)
-    return errors
+    Raises:
+        TemplateError: If any issue is an error. The message lists all errors.
+    """
+    errors = [issue for issue in issues if issue.level is IssueLevel.ERROR]
+    if errors:
+        count = f"{len(errors)} error{'' if len(errors) == 1 else 's'}"
+        lines = [f"{subject} has {count}:"]
+        lines.extend(f"- {_describe_issue(issue)}" for issue in errors)
+        raise TemplateError("\n".join(lines))
+    for issue in issues:
+        # Level 3 points at the code that called TableTemplate or TemplateSection.
+        warnings.warn(_describe_issue(issue), TemplateWarning, stacklevel=3)
 
 
 def undefined_format_names(section: Mapping, formats: Container) -> list:
@@ -594,29 +338,9 @@ def _flatten_cerberus_errors(errors: dict, field: tuple = ()):
     return error_fields
 
 
-def _retrieve_used_formats(sections_section: dict) -> set[str]:
-    used_formats = set()
-    for section in sections_section.values():
-        if "format" in section:
-            used_formats.add(section["format"])
-        if "column_format" in section:
-            used_formats.update(section["column_format"].values())
-    return used_formats
-
-
-def _retrieve_used_conditional_formats(sections_section: dict) -> set[str]:
-    used_formats = set()
-    for section in sections_section.values():
-        if "conditional_format" in section:
-            used_formats.add(section["conditional_format"])
-        if "column_conditional_format" in section:
-            used_formats.update(section["column_conditional_format"].values())
-    return used_formats
-
-
 _MERGE_KEY_TAG = "tag:yaml.org,2002:merge"
 _SELECTING_PARAMS = ("columns", "tag", "labels")
-_RENAMED_MAIN_SECTIONS = {"groups": "sections", "args": "settings"}
+_RENAMEDMAIN_SECTIONS = {"groups": "sections", "args": "settings"}
 _ALL_SECTION_PARAMS = {
     name for schema in SECTION_CATEGORY_SCHEMAS.values() for name in schema
 }
@@ -702,70 +426,13 @@ def _duplicate_key_issues(
     return issues
 
 
-def _check_document(document: Any) -> list[TemplateIssue]:
-    if not isinstance(document, Mapping):
-        found = "an empty file" if document is None else _describe_value(document)
-        return [
-            TemplateIssue(
-                IssueLevel.ERROR,
-                (),
-                "The template must be a mapping with the keys 'sections', 'formats', "
-                f"'conditional_formats' and 'settings', but it is {found}.",
-            )
-        ]
-
-    main_section_names = [e.value for e in MainSections]
-    issues: list[TemplateIssue] = []
-    for key in document:
-        if key not in main_section_names:
-            issues.append(_unknown_main_section_issue(key))
-
-    main_sections: dict[str, Mapping] = {}
-    for name in main_section_names:
-        value = document.get(name)
-        # An empty main section counts as a missing one, as it did before.
-        if value is None:
-            continue
-        if not isinstance(value, Mapping):
-            issues.append(
-                TemplateIssue(
-                    IssueLevel.ERROR,
-                    (name,),
-                    f"'{name}' must be a mapping, but it is {_describe_value(value)}.",
-                )
-            )
-            continue
-        main_sections[name] = value
-
-    formats = main_sections.get("formats", {})
-    conditional_formats = main_sections.get("conditional_formats", {})
-    issues.extend(_check_settings(main_sections.get("settings", {})))
-    issues.extend(
-        _check_format_descriptions(
-            formats, "formats", "format", validate_format_descriptions
-        )
-    )
-    issues.extend(
-        _check_format_descriptions(
-            conditional_formats,
-            "conditional_formats",
-            "conditional format",
-            validate_conditional_format_descriptions,
-        )
-    )
-    issues.extend(
-        _check_sections(main_sections.get("sections", {}), formats, conditional_formats)
-    )
-    return issues
-
-
 def _unknown_main_section_issue(key: Hashable) -> TemplateIssue:
     message = (
         f"Unknown top-level key {key!r} is ignored. The top-level keys are 'sections', "
         "'formats', 'conditional_formats' and 'settings'."
     )
-    if key in _RENAMED_MAIN_SECTIONS:
-        new_key = _RENAMED_MAIN_SECTIONS[key]
+    if key in _RENAMEDMAIN_SECTIONS:
+        new_key = _RENAMEDMAIN_SECTIONS[key]
         message += (
             f" Templates from before 0.1.0 used {key!r} for {new_key!r}; "
             "rename the key."
@@ -808,7 +475,7 @@ def _check_format_descriptions(
     formats: Mapping,
     main_section: str,
     label: str,
-    xlsxwriter_check: Callable[[dict], list[ValidationError]],
+    find_invalid: Callable[[Mapping], list[Hashable]],
 ) -> list[TemplateIssue]:
     issues: list[TemplateIssue] = []
     valid_formats = {}
@@ -834,12 +501,11 @@ def _check_format_descriptions(
         else:
             valid_formats[name] = description
 
-    for error in xlsxwriter_check(valid_formats):
-        name = error.field[-1]
+    for name in find_invalid(valid_formats):
         issues.append(
             TemplateIssue(
                 IssueLevel.WARNING,
-                error.field,
+                (main_section, name),
                 f"The {label} {name!r} is not accepted by xlsxwriter, so it may not be "
                 "applied as written.",
             )
@@ -847,87 +513,27 @@ def _check_format_descriptions(
     return issues
 
 
-def _check_sections(
-    sections: Mapping, formats: Mapping, conditional_formats: Mapping
-) -> list[TemplateIssue]:
-    issues: list[TemplateIssue] = []
-    for name, section in sections.items():
-        path = ("sections", name)
-        if not isinstance(name, str):
-            issues.append(
-                TemplateIssue(
-                    IssueLevel.ERROR,
-                    path,
-                    f"Section names must be text, but {name!r} is not.",
-                )
-            )
-        if not isinstance(section, Mapping):
-            issues.append(
-                TemplateIssue(
-                    IssueLevel.ERROR,
-                    path,
-                    f"The section {name!r} must be a mapping of section parameters, "
-                    f"but it is {_describe_value(section)}.",
-                )
-            )
-            continue
-        issues.extend(_check_section(name, section, formats, conditional_formats))
-    return issues
-
-
-def _check_section(
-    name: Hashable, section: Mapping, formats: Mapping, conditional_formats: Mapping
-) -> list[TemplateIssue]:
+def _check_named_section(name: Hashable, section: Any) -> list[TemplateIssue]:
     path = ("sections", name)
-    category = identify_section_category(section)
-    if category is SectionCategory.UNKNOWN:
-        found = [param for param in _SELECTING_PARAMS if param in section]
-        found_text = ", ".join(repr(param) for param in found) or "none of them"
-        return [
+    issues: list[TemplateIssue] = []
+    if not isinstance(name, str):
+        issues.append(
             TemplateIssue(
                 IssueLevel.ERROR,
                 path,
-                "The section needs 'columns' (standard section), 'tag' (tag section), "
-                "'tag' and 'labels' (label tag section) or 'tag' and 'columns' "
-                f"(comparison section), but it has {found_text}.",
+                f"Section names must be text, but {name!r} is not.",
             )
-        ]
+        )
+    for issue in check_section(section):
+        issues.append(TemplateIssue(issue.level, path + issue.path, issue.message))
+    return issues
 
-    schema = SECTION_CATEGORY_SCHEMAS[category]
-    kind = _SECTION_KIND_DESCRIPTIONS[category]
+
+def _undefined_format_issues(
+    name: Hashable, section: Mapping, formats: Mapping, conditional_formats: Mapping
+) -> list[TemplateIssue]:
+    path = ("sections", name)
     issues: list[TemplateIssue] = []
-    for param in section:
-        if param in schema:
-            continue
-        if param in _ALL_SECTION_PARAMS:
-            message = f"Parameter {param!r} is not allowed in {kind}."
-        else:
-            message = f"Unknown parameter {param!r}."
-            if matches := get_close_matches(str(param), sorted(schema), n=1):
-                message += f" Did you mean {matches[0]!r}?"
-        issues.append(TemplateIssue(IssueLevel.ERROR, path + (param,), message))
-
-    validator = cerberus.Validator(require_all=False, allow_unknown=False)
-    allowed = {param: value for param, value in section.items() if param in schema}
-    if not validator.validate(allowed, schema):
-        issues.extend(_cerberus_issues(validator, path, "parameter"))
-
-    if category in (SectionCategory.TAG, SectionCategory.LABEL_TAG) and isinstance(
-        section["tag"], str
-    ):
-        try:
-            re.compile(section["tag"])
-        except re.error as error:
-            issues.append(
-                TemplateIssue(
-                    IssueLevel.ERROR,
-                    path + ("tag",),
-                    f"Parameter 'tag' is not a valid regular expression: {error}. Tag "
-                    "sections read 'tag' as a regular expression, so escape special "
-                    "characters such as '(' with a backslash.",
-                )
-            )
-
     for format_name in undefined_format_names(section, formats):
         issues.append(
             TemplateIssue(
@@ -950,6 +556,33 @@ def _check_section(
     return issues
 
 
+def _invalid_format_names(formats: Mapping) -> list[Hashable]:
+    """Return the names of the format descriptions that xlsxwriter rejects."""
+    workbook = xlsxwriter.Workbook()
+    invalid = []
+    for name, description in formats.items():
+        try:
+            workbook.add_format(description)
+        except (AttributeError, TypeError, ValueError):
+            invalid.append(name)
+    return invalid
+
+
+def _invalid_conditional_format_names(formats: Mapping) -> list[Hashable]:
+    """Return the names of the conditional format descriptions xlsxwriter rejects."""
+    workbook = xlsxwriter.Workbook()
+    worksheet = workbook.add_worksheet()
+    invalid = []
+    for name, description in formats.items():
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                worksheet.conditional_format("A1:B2", description)
+        except (AttributeError, KeyError, TypeError, ValueError, Warning):
+            invalid.append(name)
+    return invalid
+
+
 def _cerberus_issues(
     validator: Any, path: tuple[Hashable, ...], what: str
 ) -> list[TemplateIssue]:
@@ -965,6 +598,12 @@ def _cerberus_issues(
 
 def _dotted(field: tuple[Hashable, ...]) -> str:
     return ".".join(str(part) for part in field)
+
+
+def _describe_issue(issue: TemplateIssue) -> str:
+    if not issue.path:
+        return issue.message
+    return f"{_dotted(issue.path)}: {issue.message}"
 
 
 def _undefined_names(

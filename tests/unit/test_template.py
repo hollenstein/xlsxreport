@@ -1,8 +1,12 @@
+import warnings
+
 import pytest
 import yaml
 
+from xlsxreport.exceptions import TemplateError, TemplateWarning
 from xlsxreport.template.section import SectionCategory
 from xlsxreport.template.template import TableTemplate
+from xlsxreport.validate import IssueLevel, check_template
 
 
 @pytest.fixture()
@@ -50,6 +54,14 @@ def create_yaml_from_string(tmp_path, content: str = ""):
     return file_path
 
 
+def build_template(tmp_path, constructor: str, document: dict) -> TableTemplate:
+    if constructor == "load":
+        return TableTemplate.load(create_yaml_from_string(tmp_path, yaml.safe_dump(document)))
+    if constructor == "from_dict":
+        return TableTemplate.from_dict(document)
+    return TableTemplate(**document)
+
+
 class TestTableTemplate:
     def test_to_dict_returns_correct_template_document(self, default_template):
         template = TableTemplate(
@@ -92,12 +104,41 @@ class TestTableTemplate:
 
     @pytest.mark.parametrize(
         "content",
-        ['"Parser error', "sections: [unclosed", "['not a', 'dictrionary']", "sections: not a dictionary"],
+        [
+            '"Parser error',
+            "sections: [unclosed",
+            "",
+            "['not a', 'dictrionary']",
+            "sections: not a dictionary",
+            "sections: {}\nsections: {}\n",
+            "sections:\n  A:\n    columns: [1]\n",
+            "sections:\n  A:\n    columns: [a]\n    log_2: true\n",
+            "sections:\n  A:\n    columns: [a]\n    log2: true\n",
+            "sections:\n  A:\n    columns: [a]\n    labels: [x]\n",
+            "sections:\n  A:\n    tag: ' ('\n",
+            "formats:\n  bold: yes\n",
+            "settings:\n  freeze_cols: two\n  column_width: -1\n",
+        ],
     )
-    def test_loading_an_invalid_yaml_file_raises_a_value_error(self, content, tmp_path):
+    def test_load_raises_template_error_listing_every_error_of_check_template(self, content, tmp_path):
         yaml_path = create_yaml_from_string(tmp_path, content)
-        with pytest.raises(ValueError):
-            _ = TableTemplate.load(yaml_path)
+        errors = [issue for issue in check_template(yaml_path) if issue.level is IssueLevel.ERROR]
+        with pytest.raises(TemplateError) as error_info:
+            TableTemplate.load(yaml_path)
+        assert errors
+        assert all(error.message in str(error_info.value) for error in errors)
+
+    @pytest.mark.parametrize("constructor", ["load", "from_dict", "init"])
+    def test_constructors_warn_about_an_unknown_setting(self, tmp_path, constructor):
+        with pytest.warns(TemplateWarning, match="freeze_colz"):
+            build_template(tmp_path, constructor, {"settings": {"freeze_colz": 1}})
+
+    @pytest.mark.parametrize("constructor", ["load", "from_dict", "init"])
+    def test_constructors_do_not_warn_about_an_undefined_format_name(self, tmp_path, constructor):
+        document = {"sections": {"A": {"columns": ["a"], "format": "missing"}}}
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            build_template(tmp_path, constructor, document)
 
 
 class TestTableTemplateSections:
@@ -140,6 +181,11 @@ class TestTableTemplateSections:
     def test_invalid_section_parameters_raise_value_error(self, default_template, section):
         with pytest.raises(ValueError):
             TableTemplate.from_dict({"sections": {**default_template["sections"], "new": section}})
+
+    def test_adding_an_invalid_section_names_the_section_and_the_parameter(self, default_template):
+        template = TableTemplate.from_dict(default_template)
+        with pytest.raises(TemplateError, match=r"(?s)'new'.*columns\.0"):
+            template.sections.add("new", {"columns": [1]})
 
     @pytest.mark.parametrize("key, value", [("labels", [1]), ("columns", ["Column 4"])])
     def test_invalid_value_raises_and_keeps_the_section(self, default_template, key, value):

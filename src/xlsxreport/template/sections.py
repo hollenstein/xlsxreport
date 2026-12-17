@@ -4,6 +4,7 @@ from collections import UserDict
 from typing import Any
 
 from xlsxreport.template.section import TemplateSection
+from xlsxreport.validate import check_section, raise_template_issues
 
 
 class TableTemplateSections(UserDict):
@@ -16,13 +17,7 @@ class TableTemplateSections(UserDict):
         self.data: dict[str, TemplateSection] = {}
 
         for section_name, section_params in sections.items():
-            try:
-                self.data[section_name] = TemplateSection(section_params)
-            except ValueError as err:
-                raise ValueError(
-                    f"The parameters for the section '{section_name}' do not comply "
-                    f"with any section schema."
-                ) from err
+            self.data[section_name] = _to_template_section(section_name, section_params)
 
     def __getitem__(self, key: str | int) -> TemplateSection:
         if isinstance(key, str):
@@ -79,10 +74,7 @@ class TableTemplateSections(UserDict):
             section_name: The name of the new section.
             section: The parameters of the new section or a TemplateSection object.
         """
-        if not isinstance(section, TemplateSection):
-            self.data[section_name] = TemplateSection(section)
-        else:
-            self.data[section_name] = section
+        self.data[section_name] = _to_template_section(section_name, section)
 
     def insert(
         self, section_name: str, section: dict | TemplateSection, to: str | int
@@ -98,11 +90,7 @@ class TableTemplateSections(UserDict):
                 before the last entry in the dict. If a secttion name is specified, the
                 new section is inserted before the specified section.
         """
-        if not isinstance(section, TemplateSection):
-            template_section = TemplateSection(section)
-        else:
-            template_section = section
-
+        template_section = _to_template_section(section_name, section)
         if isinstance(to, int):
             self.data = _insert_item_at_position(
                 self.data, section_name, template_section, to
@@ -154,6 +142,14 @@ class TableTemplateSections(UserDict):
     def to_dict(self) -> dict[str, dict]:
         """Return a copy of the sections as dictionaries."""
         return {k: v.to_dict() for k, v in self.data.items()}
+
+
+def _to_template_section(name: str, section: dict | TemplateSection) -> TemplateSection:
+    """Return `section` as a `TemplateSection`, naming the section in errors."""
+    if isinstance(section, TemplateSection):
+        return section
+    raise_template_issues(check_section(section), f"The section {name!r}")
+    return TemplateSection(section)
 
 
 def _get_section_position_from_name(sections: dict[str, Any], key: str) -> int:

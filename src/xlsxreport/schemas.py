@@ -2,8 +2,7 @@
 
 This module is the single source of truth for the template parameters:
 
-- `TEMPLATE_SCHEMA`: Defines which main sections are allowed in the template and which
-  types of entries are allowed within each section.
+- `MAIN_SECTIONS`: The top-level keys of a template.
 - `SETTINGS_SCHEMA`: Defines the allowed parameters in the settings section, including
   parameter types and their default values. `DEFAULT_SETTINGS` holds the defaults.
 - `SectionCategory` and `SECTION_CATEGORY_SCHEMAS`: Define the kinds of entries within
@@ -16,6 +15,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 from enum import Enum
 from typing import Any
+
+MAIN_SECTIONS: tuple[str, ...] = (
+    "sections",
+    "formats",
+    "conditional_formats",
+    "settings",
+)
 
 SETTINGS_SCHEMA: dict[str, dict[str, str | float | bool]] = {
     "supheader_height": {"type": "float", "min": 0, "default": 20},
@@ -104,39 +110,6 @@ _CATEGORY_BY_SELECTING_PARAMS: dict[frozenset[str], SectionCategory] = {
 }
 
 _SELECTING_PARAMS = ("columns", "tag", "labels")
-
-# At the level of the whole template document, only the types and defaults of the
-# section parameters are checked. The parameters of each section are validated against
-# its category schema. A default also makes an empty value (None) acceptable, as in
-# 0.1.2, so `log2:` without a value keeps loading.
-_SECTION_PARAM_TYPES: dict[str, dict[str, Any]] = {
-    name: {key: rules[key] for key in ("type", "default") if key in rules}
-    for schema in SECTION_CATEGORY_SCHEMAS.values()
-    for name, rules in schema.items()
-}
-
-TEMPLATE_SCHEMA: dict[str, dict[str, Any]] = {
-    "sections": {
-        "type": "dict",
-        "keysrules": {"type": "string"},
-        "valuesrules": {"type": "dict", "schema": _SECTION_PARAM_TYPES},
-    },
-    "formats": {
-        "type": "dict",
-        "keysrules": {"type": "string"},
-        "valuesrules": {"type": "dict"},
-    },
-    "conditional_formats": {
-        "type": "dict",
-        "keysrules": {"type": "string"},
-        "valuesrules": {"type": "dict"},
-    },
-    "settings": {
-        "type": "dict",
-        "keysrules": {"type": "string"},
-        "schema": SETTINGS_SCHEMA,
-    },
-}
 
 
 def identify_section_category(section: Mapping) -> SectionCategory:

@@ -8,19 +8,41 @@ file, and saving the template to a YAML file.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 import yaml
 
+from xlsxreport.schemas import MAIN_SECTIONS
 from xlsxreport.template.formats import TableTemplateFormats
 from xlsxreport.template.sections import TableTemplateSections
 from xlsxreport.template.settings import TableTemplateSettings
 from xlsxreport.validate import (
-    validate_document_entry_types,
-    validate_template_file_integrity,
+    check_template_document,
+    check_template_text,
+    raise_template_issues,
 )
 
 
 class TableTemplate:
     """Representation of a table template and its configuration.
+
+    The template is checked like `xlsxreport validate` checks it, by all constructors
+    (`TableTemplate`, `from_dict` and `load`). Format names that sections use but the
+    template does not define are left to the compiler, which warns about them when a
+    table is compiled.
+
+    Args:
+        sections: A dictionary containing template section descriptions.
+        formats: A dictionary containing format descriptions.
+        conditional_formats: A dictionary containing conditional format descriptions.
+        settings: A dictionary containing table template settings.
+
+    Raises:
+        TemplateError: If the template has errors. The message lists all of them.
+
+    Warns:
+        TemplateWarning: For each warning of the template check, for example an unknown
+            setting.
 
     Attributes:
         sections: A mapping representing the sections of the table template. Each
@@ -50,31 +72,15 @@ class TableTemplate:
         conditional_formats: dict | None = None,
         settings: dict | None = None,
     ):
-        """Initialize a TableTemplate.
-
-        Args:
-            sections: A dictionary containing template section descriptions.
-            formats: A dictionary containing format descriptions.
-            conditional_formats: A dictionary containing conditional format
-                descriptions.
-            settings: A dictionary containing table template settings.
-        """
         document = {
-            "sections": {} if sections is None else sections,
-            "formats": {} if formats is None else formats,
-            "conditional_formats": (
-                {} if conditional_formats is None else conditional_formats
-            ),
-            "settings": {} if settings is None else settings,
+            "sections": sections,
+            "formats": formats,
+            "conditional_formats": conditional_formats,
+            "settings": settings,
         }
-        if errors := validate_document_entry_types(document):
-            error_message = "\n".join([error.message for error in errors])
-            raise ValueError(f"invalid initialization parameters\n{error_message}")
-
-        self.sections = TableTemplateSections(document["sections"])
-        self.formats = TableTemplateFormats(document["formats"])
-        self.conditional_formats = TableTemplateFormats(document["conditional_formats"])
-        self.settings = TableTemplateSettings(document["settings"])
+        issues = check_template_document(document, undefined_formats=False)
+        raise_template_issues(issues, "The template")
+        self._set_main_sections(document)
 
     def __repr__(self):
         sections = ", ".join(self.sections.keys())
@@ -104,27 +110,60 @@ class TableTemplate:
         Args:
             template_document: A dictionary representation of a `TableTemplate`. The
                 keys "sections", "formats", "conditional_formats", and "settings" are
-                used to initialize the `TableTemplate` instance.
+                used to initialize the `TableTemplate` instance. Other keys are
+                ignored.
 
         Returns:
             A `TableTemplate` instance.
+
+        Raises:
+            TemplateError: If the template has errors. The message lists all of them.
+
+        Warns:
+            TemplateWarning: For each warning of the template check, for example an
+                unknown setting or an unknown top-level key.
         """
-        return cls(
-            sections=template_document.get("sections", {}),
-            formats=template_document.get("formats", {}),
-            conditional_formats=template_document.get("conditional_formats", {}),
-            settings=template_document.get("settings", {}),
-        )
+        issues = check_template_document(template_document, undefined_formats=False)
+        raise_template_issues(issues, "The template")
+        return cls._from_checked_document(template_document)
 
     @classmethod
     def load(cls, filepath) -> TableTemplate:
-        """Load a table template YAML file and return a `TableTemplate` instance."""
+        """Load a table template YAML file and return a `TableTemplate` instance.
+
+        The file is checked like `xlsxreport validate` checks it, except that format
+        names that are used but not defined are left to the compiler.
+
+        Raises:
+            FileNotFoundError: If the file does not exist.
+            TemplateError: If the template has errors, for example a YAML syntax error
+                or a key that is defined twice. The message lists all of them.
+
+        Warns:
+            TemplateWarning: For each warning of the template check, for example an
+                unknown setting or an unknown top-level key.
+        """
         with open(filepath, encoding="utf-8") as file:
-            if errors := validate_template_file_integrity(filepath):
-                error_message = "\n".join([error.description for error in errors])
-                raise ValueError(f"error loading YAML file\n{error_message}")
-            template_data = yaml.safe_load(file)
-        return cls.from_dict(template_data)
+            text = file.read()
+        document, issues = check_template_text(text, undefined_formats=False)
+        raise_template_issues(issues, f"The template file {str(filepath)!r}")
+        return cls._from_checked_document(document)
+
+    @classmethod
+    def _from_checked_document(cls, document: Mapping) -> TableTemplate:
+        template = cls.__new__(cls)
+        template._set_main_sections(document)
+        return template
+
+    def _set_main_sections(self, document: Mapping) -> None:
+        """Fill the template from a document that passed the template check."""
+        main_sections = {name: document.get(name) or {} for name in MAIN_SECTIONS}
+        self.sections = TableTemplateSections(main_sections["sections"])
+        self.formats = TableTemplateFormats(main_sections["formats"])
+        self.conditional_formats = TableTemplateFormats(
+            main_sections["conditional_formats"]
+        )
+        self.settings = TableTemplateSettings(main_sections["settings"])
 
     def save(self, filepath) -> None:
         """Save the `TableTemplate` to a YAML file."""

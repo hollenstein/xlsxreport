@@ -12,6 +12,13 @@
 - The warnings about undefined format names and about no matching template section are now `TemplateWarning`s. They are still `UserWarning`s, so existing warning filters keep working.
 - `xlsxreport validate` exits with 1 when the template has errors, for example a YAML syntax error. Before, it exited with 0. Scripts that check the exit code should be reviewed.
 - `xlsxreport validate` no longer reports the expected main sections as missing, nor the formats and settings that are not used or not given. These notes were informational and made valid templates look wrong.
+- `TableTemplate`, `TableTemplate.from_dict` and `TableTemplate.load` check templates in the same way as `xlsxreport validate`. They raise one `TemplateError` that lists every error with the parameter it concerns, instead of a `ValueError` with a generic message. `TemplateError` is a `ValueError`, so existing `except ValueError` clauses keep working. `TableTemplate.load` reads the file once.
+- Breaking: a template file with a key that is defined twice, for example two sections with the same name, no longer loads. Before, the last value silently replaced the others. A tag section with a `tag` that is not a valid regular expression also no longer loads; before, it loaded but every report with it failed.
+- Loading or creating a `TableTemplate` emits a `TemplateWarning` for unknown top-level keys (such as `groups` and `args` from before 0.1.0), unknown settings, and format descriptions that xlsxwriter does not accept. Before, these were ignored silently. Format names that are used but not defined are still only reported when a table is compiled.
+- Breaking: `TemplateSection` and `template.sections.add`, `insert` and item assignment raise a `TemplateError` that names the invalid parameters (and the section), instead of a generic `ValueError`, or a `TypeError` when the parameters were not a dictionary.
+
+### Removed
+- Breaking: the old validation API in `xlsxreport.validate` (`ErrorLevel`, `ValidationError`, `ValidationErrorType`, `MainSections` and the `validate_*` functions) and `xlsxreport.schemas.TEMPLATE_SCHEMA`. Use `xlsxreport.check_template` instead.
 
 ## [0.1.2] - 2026-12-16
 

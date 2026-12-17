@@ -202,7 +202,7 @@ class TestCheckTemplateFile:
             ("sections: [unclosed", "Invalid YAML at line 1"),
             ("a: 1\n---\nb: 2\n", "expected a single document in the stream"),
             ("- a\n- b\n", "must be a mapping"),
-            ("", "an empty file"),
+            ("", "but it is empty"),
         ],
     )
     def test_reports_error_for_unreadable_or_non_mapping_file(self, tmp_path, text, fragment):
