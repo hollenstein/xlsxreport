@@ -22,9 +22,13 @@
 - Loading or creating a `TableTemplate` emits a `TemplateWarning` for unknown top-level keys (such as `groups` and `args` from before 0.1.0), unknown settings, and format descriptions that xlsxwriter does not accept. Before, these were ignored silently. Format names that are used but not defined are still only reported when a table is compiled.
 - Breaking: `template.sections.add`, `insert` and item assignment store a copy of a `TemplateSection` that is passed to them. Before, the template and the caller shared the section, so changing one changed the other, also when the same section was added to two templates.
 - Breaking: `TemplateSection` and `template.sections.add`, `insert` and item assignment raise a `TemplateError` that names the invalid parameters (and the section), instead of a generic `ValueError`, or a `TypeError` when the parameters were not a dictionary.
+- `xlsxreport compile` exits with 1 and lists the errors of an invalid template, each with the parameter it concerns, instead of showing a traceback. The template is checked before the table is read.
+- Breaking: `xlsxreport compile -o/--outfile` takes the path of the report file. A relative path is relative to the current directory; before, `-o` took a file name that was placed next to the input file. Without `-o`, the report is still written next to the input file.
+- Breaking: `xlsxreport compile` reads an input file that ends in `.csv` with a comma as separator, unless `-s/--sep` is given. Before, every file was read with a tab by default.
 
 ### Deprecated
 - `xlsxreport appdir` prints a deprecation notice and will be removed after 0.2.0. Use the `xlsxreport templates` commands instead. Its `-t/--templates` option now shows its own help text instead of the one of `--reveal`.
+- `xlsxreport compile --outpath` prints a deprecation notice and will be removed after 0.2.0. Use `-o/--outfile` instead, which now takes a path.
 
 ### Removed
 - Breaking: the old validation API in `xlsxreport.validate` (`ErrorLevel`, `ValidationError`, `ValidationErrorType`, `MainSections` and the `validate_*` functions) and `xlsxreport.schemas.TEMPLATE_SCHEMA`. Use `xlsxreport.check_template` instead.

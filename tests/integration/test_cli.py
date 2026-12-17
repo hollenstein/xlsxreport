@@ -44,36 +44,47 @@ def read_report(path: Path) -> tuple[list[str], int]:
 
 
 class TestCompileCommand:
+    def test_writes_report_sheet_in_the_input_directory(self, table):
+        invoke("compile", table, TEMPLATE)
+        assert read_report(table.parent / "table.report.xlsx")[0] == ["Report"]
+
+    @pytest.mark.parametrize("option, deprecated", [("-o", False), ("--outpath", True)])
+    def test_writes_report_to_a_path_relative_to_the_current_directory(
+        self, table, tmp_path, monkeypatch, option, deprecated
+    ):
+        (tmp_path / "out").mkdir()
+        monkeypatch.chdir(tmp_path)
+        result = CliRunner().invoke(cli, ["compile", str(table), str(TEMPLATE), option, "out/custom.xlsx"])
+        assert result.exit_code == 0, result.output
+        assert read_report(tmp_path / "out" / "custom.xlsx")[0] == ["Report"]
+        assert ("`--outpath` option of `xlsxreport compile` is deprecated" in result.stderr) == deprecated
+
     @pytest.mark.parametrize(
-        "options, report_name",
-        [([], "table.report.xlsx"), (["-o", "custom.xlsx"], "custom.xlsx")],
+        "outfile, message", [("missing/custom.xlsx", "Output directory does not exist"), ("missing/", "is a directory")]
     )
-    def test_writes_report_sheet_in_the_input_directory(self, table, options, report_name):
-        invoke("compile", table, TEMPLATE, *options)
-        assert read_report(table.parent / report_name)[0] == ["Report"]
-
-    def test_outpath_writes_new_file_in_another_directory(self, table, tmp_path):
-        out_dir = tmp_path / "out"
-        out_dir.mkdir()
-        outpath = out_dir / "custom.xlsx"
-        invoke("compile", table, TEMPLATE, "--outpath", outpath)
-        assert read_report(outpath)[0] == ["Report"]
-
-    def test_outpath_in_missing_directory_fails_with_message(self, table, tmp_path):
-        missing_dir = tmp_path / "missing"
-        result = CliRunner().invoke(
-            cli,
-            ["compile", str(table), str(TEMPLATE), "--outpath", str(missing_dir / "custom.xlsx")],
-            catch_exceptions=False,
-        )
+    def test_outfile_in_missing_directory_fails_with_message(self, table, tmp_path, monkeypatch, outfile, message):
+        monkeypatch.chdir(tmp_path)
+        result = CliRunner().invoke(cli, ["compile", str(table), str(TEMPLATE), "-o", outfile], catch_exceptions=False)
         assert result.exit_code != 0
-        assert "Output directory does not exist" in result.output
+        assert message in result.output
 
-    def test_sep_option_reads_a_comma_separated_file(self, tmp_path):
+    @pytest.mark.parametrize("options, sep", [([], ","), (["-s", "\t"], "\t")])
+    def test_csv_file_is_read_with_comma_unless_sep_is_given(self, tmp_path, options, sep):
         csv_table = tmp_path / "table.csv"
-        pd.read_csv(TABLE, sep="\t").to_csv(csv_table, index=False)
-        invoke("compile", csv_table, TEMPLATE, "-s", ",")
+        pd.read_csv(TABLE, sep="\t").to_csv(csv_table, sep=sep, index=False)
+        invoke("compile", csv_table, TEMPLATE, *options)
         assert read_report(tmp_path / "table.report.xlsx") == (["Report"], 32)
+
+    def test_invalid_template_exits_with_1_before_reading_the_table(self, tmp_path):
+        empty_table = tmp_path / "table.tsv"
+        empty_table.write_text("", encoding="utf-8")
+        bad_template = tmp_path / "bad.yaml"
+        bad_template.write_text("sections:\n  ids:\n    columns: [Protein ID]\n    widht: 10\n", encoding="utf-8")
+        result = CliRunner().invoke(cli, ["compile", str(empty_table), str(bad_template)])
+        assert result.exit_code == 1
+        assert "widht" in result.output
+        assert isinstance(result.exception, SystemExit)
+        assert not (tmp_path / "table.report.xlsx").exists()
 
     def test_no_report_file_is_written_when_writing_the_report_fails(self, tmp_path):
         long_table = tmp_path / "table.tsv"
