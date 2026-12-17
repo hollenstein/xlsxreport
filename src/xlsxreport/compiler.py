@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import warnings
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -339,8 +340,11 @@ def prepare_compiled_sections(
     sections with "border" are added to their first and last remaining column.
 
     Emits a `TemplateWarning` for each undefined format or conditional format name
-    referenced by a template section, and if no template section matches any column in
-    the table.
+    referenced by a template section, if no template section matches any column in
+    the table, and if a compiled section has an empty header or the same header for
+    several of its columns, for example after `remove_tag`. Emits a `UserWarning` if
+    the table has an index with information that is not written, such as a named index
+    or a `MultiIndex`.
 
     Args:
         table_template: The template describing how table sections should be generated.
@@ -355,6 +359,7 @@ def prepare_compiled_sections(
             Excel can't store. Columns that no section selects are not checked.
     """
     _check_column_names(table)
+    _warn_unwritten_index(table)
     _warn_undefined_formats(table_template)
     compiled_sections = compile_sections(table_template, table)
     if not any(section.data.shape[1] > 0 for section in compiled_sections):
@@ -381,6 +386,7 @@ def prepare_compiled_sections(
     if table_template.settings["remove_duplicate_columns"]:
         prune_compiled_sections(compiled_sections)
     compiled_sections = remove_empty_compiled_sections(compiled_sections)
+    _warn_unclear_headers(compiled_sections)
     add_section_borders(compiled_sections)
     return compiled_sections
 
@@ -1062,6 +1068,69 @@ def _warn_undefined_formats(table_template: TableTemplate) -> None:
                 f"{name!r}; no conditional format will be applied. Define "
                 f"{name!r} in the template's 'conditional_formats' or fix the "
                 "name.",
+                TemplateWarning,
+                stacklevel=3,
+            )
+
+
+def _warn_unwritten_index(table: pd.DataFrame) -> None:
+    """Warn if the index of the table holds information that is not written.
+
+    An unnamed integer index, such as the default index or the index of a filtered
+    table, is not reported.
+    """
+    index = table.index
+    if isinstance(index, pd.MultiIndex):
+        names = [name for name in index.names if name is not None]
+        description = (
+            f"a MultiIndex ({_join_names(names)})" if names else "a MultiIndex"
+        )
+    elif index.name is not None:
+        description = f"the index {index.name!r}"
+    elif len(index) > 0 and not pd.api.types.is_integer_dtype(index):
+        description = "an index of values that are not integers"
+    else:
+        return
+    warnings.warn(
+        f"The table has {description}, which is not written to the report. To keep "
+        "it, turn it into columns with `table.reset_index()` before adding the table.",
+        UserWarning,
+        stacklevel=3,
+    )
+
+
+def _warn_unclear_headers(compiled_sections: Iterable[CompiledSection]) -> None:
+    """Warn about empty headers and headers repeated within one compiled section.
+
+    The same header in different sections is common, for example `'P-value'` in each
+    comparison group, and is not reported.
+    """
+    for section in compiled_sections:
+        location = (
+            f" under the supheader {section.supheader!r}" if section.supheader else ""
+        )
+        headers = {column: section.headers[column] for column in section.data.columns}
+        empty = [column for column, header in headers.items() if header == ""]
+        if empty:
+            subject = "column" if len(empty) == 1 else "columns"
+            verb = "has" if len(empty) == 1 else "have"
+            warnings.warn(
+                f"The {subject} {_join_names(empty)}{location} {verb} an empty header "
+                "in the report. If the section uses `remove_tag`, check that the tag "
+                "leaves a part of each column name.",
+                TemplateWarning,
+                stacklevel=3,
+            )
+        counts = Counter(headers.values())
+        for header, count in counts.items():
+            if header == "" or count == 1:
+                continue
+            columns = [column for column, value in headers.items() if value == header]
+            warnings.warn(
+                f"The columns {_join_names(columns)}{location} all have the header "
+                f"{header!r} in the report, so they can't be told apart. If the "
+                "section uses `remove_tag`, keep the tag in the headers or split the "
+                "columns into separate sections.",
                 TemplateWarning,
                 stacklevel=3,
             )

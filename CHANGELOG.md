@@ -8,6 +8,8 @@
 - `xlsxreport validate` finds duplicate keys in a template file, for example two sections with the same name, and reports them as errors.
 - `xlsxreport validate --strict` also exits with 1 on warnings.
 - `TableTemplate.from_yaml` creates a template from the text of a YAML template and checks it like `TableTemplate.load`.
+- Compiling a table emits a `TemplateWarning` when a section has an empty header or the same header for several of its columns, for example after `remove_tag`. The same header in different sections, such as `P-value` in each comparison group, is not reported.
+- Compiling a table emits a `UserWarning` when the table has an index that is not written to the report: a named index, a `MultiIndex` or an index of values that are not integers. Call `table.reset_index()` to keep it.
 
 ### Changed
 - The warnings about undefined format names and about no matching template section are now `TemplateWarning`s. They are still `UserWarning`s, so existing warning filters keep working.

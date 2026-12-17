@@ -96,6 +96,16 @@ class TestReportBuilderTableValues:
                 builder.add_table(table, "Tab 1")
         assert not filepath.exists()
 
+    @pytest.mark.parametrize("use_report_table", [False, True])
+    def test_adding_a_table_with_a_named_index_warns(self, tmp_path, table, use_report_table):
+        table = table.set_index("C2")
+        with pytest.warns(UserWarning, match="'C2'"):
+            with ReportBuilder(str(tmp_path / "report.xlsx")) as builder:
+                if use_report_table:
+                    builder.add_report_table(table, TableTemplate(sections={"All": {"tag": "^C"}}), "Tab 1")
+                else:
+                    builder.add_table(table, "Tab 1")
+
 
 class TestTocWriter:
     @pytest.mark.parametrize(

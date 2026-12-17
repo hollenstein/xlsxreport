@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -844,6 +846,75 @@ class TestPrepareCompiledSections:
             assert compiler.prepare_compiled_sections(template, table)[0].data.columns.tolist() == ["A"]
             return
         with pytest.raises(TypeError, match=r"'Date'.*tz_localize\(None\)"):
+            compiler.prepare_compiled_sections(template, table)
+
+    @pytest.mark.parametrize(
+        "section, columns, match",
+        [
+            ({"tag": "^Intensity", "remove_tag": True}, ["Intensity", "Intensity A"], "empty header"),
+            ({"tag": "(LFQ )?Intensity", "remove_tag": True}, ["Intensity A", "LFQ Intensity A"], "header 'A'"),
+            (
+                {"tag": " vs ", "columns": ["P-value", ""], "remove_tag": True},
+                ["P-value x vs y", "x vs y"],
+                "empty header",
+            ),
+            (
+                {"tag": " vs ", "columns": ["P-value", "P-value."], "remove_tag": True},
+                ["P-value x vs y", "P-value. x vs y"],
+                "header 'P-value'",
+            ),
+        ],
+    )
+    def test_warns_about_empty_or_duplicate_headers_within_a_section(self, section, columns, match):
+        template = TableTemplate(sections={"S1": section})
+        table = pd.DataFrame({column: [1] for column in columns})
+        with pytest.warns(TemplateWarning, match=match) as record:
+            compiler.prepare_compiled_sections(template, table)
+        assert len(record) == 1
+
+    @pytest.mark.parametrize(
+        "sections, columns",
+        [
+            ({"S1": {"tag": " vs ", "columns": ["P-value"], "remove_tag": True}}, ["P-value x vs y", "P-value x vs z"]),
+            (
+                {
+                    "S1": {"tag": "^Intensity", "remove_tag": True, "supheader": "Intensity"},
+                    "S2": {"tag": "^LFQ", "remove_tag": True, "supheader": "LFQ"},
+                },
+                ["Intensity A", "LFQ A"],
+            ),
+        ],
+    )
+    def test_identical_headers_in_separate_sections_do_not_warn(self, sections, columns):
+        template = TableTemplate(sections=sections)
+        table = pd.DataFrame({column: [1] for column in columns})
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            compiled_sections = compiler.prepare_compiled_sections(template, table)
+        assert len(compiled_sections) == 2
+
+    @pytest.mark.parametrize(
+        "index",
+        [
+            pd.Index([1, 2], name="ID"),
+            pd.MultiIndex.from_tuples([("a", 1), ("b", 2)]),
+            pd.Index(["a", "b"]),
+        ],
+        ids=["named", "MultiIndex", "string"],
+    )
+    def test_warns_about_an_index_that_is_not_written(self, index):
+        template = TableTemplate(sections={"S1": {"columns": ["A"]}})
+        with pytest.warns(UserWarning, match=r"reset_index\(\)"):
+            compiler.prepare_compiled_sections(template, pd.DataFrame({"A": [1, 2]}, index=index))
+
+    @pytest.mark.parametrize("mask", [None, [True, False, True]], ids=["RangeIndex", "filtered"])
+    def test_unnamed_integer_index_does_not_warn(self, mask):
+        template = TableTemplate(sections={"S1": {"columns": ["A"]}})
+        table = pd.DataFrame({"A": [1, 2, 3]})
+        if mask is not None:
+            table = table[mask]
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
             compiler.prepare_compiled_sections(template, table)
 
 
