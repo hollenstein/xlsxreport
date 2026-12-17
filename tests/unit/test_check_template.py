@@ -1,0 +1,232 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+import xlsxreport
+import xlsxreport.validate
+from xlsxreport.validate import IssueLevel, TemplateIssue, check_template
+
+ERROR = IssueLevel.ERROR
+WARNING = IssueLevel.WARNING
+
+
+def write_template(tmp_path: Path, text: str) -> Path:
+    path = tmp_path / "template.yaml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def issues_at(issues: list[TemplateIssue], level: IssueLevel, path: tuple) -> list[str]:
+    return [issue.message for issue in issues if issue.level is level and issue.path == path]
+
+
+@pytest.mark.parametrize("name", ["check_template", "IssueLevel", "TemplateIssue"])
+def test_public_names_are_exported_from_the_package(name):
+    assert getattr(xlsxreport, name) is getattr(xlsxreport.validate, name)
+
+
+class TestCheckTemplate:
+    def test_valid_template_has_no_issues(self):
+        document = {
+            "sections": {"A": {"columns": ["a"]}, "B": {"tag": "Intensity", "log2": True}},
+            "formats": {"bold": {"bold": True}},
+            "conditional_formats": {"scale": {"type": "2_color_scale"}},
+            "settings": {"freeze_cols": 2},
+        }
+        assert check_template(document) == []
+
+    def test_empty_main_sections_count_as_missing(self):
+        document = {
+            "sections": None,
+            "formats": None,
+            "conditional_formats": None,
+            "settings": None,
+        }
+        assert check_template(document) == []
+
+    @pytest.mark.parametrize(
+        "document, path, fragment",
+        [
+            (
+                {"sections": {"A": {"columns": [1]}}},
+                ("sections", "A", "columns", 0),
+                "must be of string type",
+            ),
+            (
+                {"sections": {1: {"columns": ["a"]}}},
+                ("sections", 1),
+                "Section names must be text",
+            ),
+            (
+                {"sections": {"A": ["a"]}},
+                ("sections", "A"),
+                "must be a mapping of section parameters, but it is a list",
+            ),
+            (
+                {"sections": {"A": None}},
+                ("sections", "A"),
+                "must be a mapping of section parameters, but it is empty",
+            ),
+            ({"sections": ["a"]}, ("sections",), "'sections' must be a mapping"),
+            (
+                {"sections": {"A": {"columns": ["a"], "supheader_fromat": "x"}}},
+                ("sections", "A", "supheader_fromat"),
+                "Did you mean 'supheader_format'?",
+            ),
+            (
+                {"sections": {"A": {"columns": ["a"], "log2": True}}},
+                ("sections", "A", "log2"),
+                "not allowed in a standard section",
+            ),
+            (
+                {"sections": {"A": {"columns": ["a"], "labels": ["x"]}}},
+                ("sections", "A"),
+                "needs 'columns' (standard section)",
+            ),
+            (
+                {"sections": {"A": {"tag": " ("}}},
+                ("sections", "A", "tag"),
+                "not a valid regular expression",
+            ),
+            (
+                {"sections": {"A": {"tag": " (", "labels": ["x"]}}},
+                ("sections", "A", "tag"),
+                "not a valid regular expression",
+            ),
+            (
+                {"settings": {"freeze_cols": "two"}},
+                ("settings", "freeze_cols"),
+                "must be of integer type",
+            ),
+            ({"settings": {1: True}}, ("settings", 1), "Setting names must be text"),
+            ({"formats": {"bold": "yes"}}, ("formats", "bold"), "must be a mapping"),
+            ({"formats": {1: {"bold": True}}}, ("formats", 1), "Format names must be text"),
+            (
+                {"conditional_formats": {"bad": "red"}},
+                ("conditional_formats", "bad"),
+                "The conditional format 'bad' must be a mapping",
+            ),
+        ],
+    )
+    def test_reports_error_at_the_path_of_the_parameter(self, document, path, fragment):
+        messages = issues_at(check_template(document), ERROR, path)
+        assert any(fragment in message for message in messages), messages
+
+    def test_literal_tag_of_a_comparison_section_is_not_a_regex(self):
+        document = {"sections": {"A": {"tag": " vs (", "columns": ["x"]}}}
+        assert check_template(document) == []
+
+    def test_suggestion_only_names_parameters_of_the_section_kind(self):
+        issues = check_template({"sections": {"A": {"columns": ["a"], "log_2": True}}})
+        messages = issues_at(issues, ERROR, ("sections", "A", "log_2"))
+        assert messages == ["Unknown parameter 'log_2'."]
+
+    @pytest.mark.parametrize(
+        "document, path, fragment",
+        [
+            (
+                {"settings": {"freeze_colz": 1}},
+                ("settings", "freeze_colz"),
+                "Unknown setting",
+            ),
+            ({"groups": {}}, ("groups",), "used 'groups' for 'sections'"),
+            ({"args": {}}, ("args",), "used 'args' for 'settings'"),
+            ({"extra": {}}, ("extra",), "Unknown top-level key 'extra' is ignored."),
+            (
+                {"sections": {"A": {"columns": ["a"], "format": "missing"}}},
+                ("sections", "A"),
+                "uses the format 'missing'",
+            ),
+            (
+                {"sections": {"A": {"columns": ["a"], "column_conditional_format": {"a": "cf"}}}},
+                ("sections", "A"),
+                "conditional format 'cf'",
+            ),
+            (
+                {"sections": {"A": {"columns": ["a"], "column_format": {"a": ["float", "bold"]}}}},
+                ("sections", "A"),
+                "uses the format ['float', 'bold']",
+            ),
+            (
+                {"formats": {"bad": {"not_a_property": 1}}},
+                ("formats", "bad"),
+                "not accepted by xlsxwriter",
+            ),
+            (
+                {"formats": {"bad": {1: "red"}}},
+                ("formats", "bad"),
+                "not accepted by xlsxwriter",
+            ),
+            (
+                {"conditional_formats": {"bad": {"type": "unknown_type"}}},
+                ("conditional_formats", "bad"),
+                "not accepted by xlsxwriter",
+            ),
+            (
+                {"conditional_formats": {"bad": {"type": ["cell"]}}},
+                ("conditional_formats", "bad"),
+                "not accepted by xlsxwriter",
+            ),
+            (
+                {"conditional_formats": {"bad": {"type": "cell", "criteria": [">"], "value": 1}}},
+                ("conditional_formats", "bad"),
+                "not accepted by xlsxwriter",
+            ),
+            (
+                {"conditional_formats": {"bad": {"type": "data_bar", "bar_color": [1]}}},
+                ("conditional_formats", "bad"),
+                "not accepted by xlsxwriter",
+            ),
+        ],
+    )
+    def test_reports_warning_at_the_path_of_the_parameter(self, document, path, fragment):
+        issues = check_template(document)
+        assert any(fragment in message for message in issues_at(issues, WARNING, path))
+        assert not any(issue.level is ERROR for issue in issues)
+
+    def test_raises_file_not_found_for_missing_file(self, tmp_path):
+        with pytest.raises(FileNotFoundError):
+            check_template(tmp_path / "missing.yaml")
+
+    def test_raises_type_error_for_list(self):
+        with pytest.raises(TypeError):
+            check_template(["sections"])
+
+
+class TestCheckTemplateFile:
+    @pytest.mark.parametrize(
+        "text, fragment",
+        [
+            ("sections: [unclosed", "Invalid YAML at line 1"),
+            ("a: 1\n---\nb: 2\n", "expected a single document in the stream"),
+            ("- a\n- b\n", "must be a mapping"),
+            ("", "an empty file"),
+        ],
+    )
+    def test_reports_error_for_unreadable_or_non_mapping_file(self, tmp_path, text, fragment):
+        issues = check_template(write_template(tmp_path, text))
+        assert any(issue.level is ERROR and fragment in issue.message for issue in issues), issues
+
+    @pytest.mark.parametrize(
+        "text, path, fragment",
+        [
+            ("sections: {}\nsections: {}\n", ("sections",), "lines 1, 2"),
+            ("sections: {}\nsections: {}\nsections: {}\n", ("sections",), "lines 1, 2, 3"),
+            (
+                "sections:\n  A:\n    columns: [a]\n  A:\n    columns: [b]\n",
+                ("sections", "A"),
+                "lines 2, 4",
+            ),
+            (
+                "sections:\n  A:\n    columns: [a]\n    format: x\n    format: y\n",
+                ("sections", "A", "format"),
+                "lines 4, 5",
+            ),
+        ],
+    )
+    def test_reports_duplicate_keys_at_their_path(self, tmp_path, text, path, fragment):
+        issues = check_template(write_template(tmp_path, text))
+        messages = issues_at(issues, ERROR, path)
+        assert any("defined more than once" in m and fragment in m for m in messages), issues

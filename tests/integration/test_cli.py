@@ -91,15 +91,25 @@ class TestCompileCommand:
 
 class TestValidateCommand:
     @pytest.mark.parametrize("template_name", BUNDLED_TEMPLATES)
-    def test_bundled_template_is_valid(self, template_name):
-        assert "Template is valid" in invoke("validate", template_name)
+    @pytest.mark.parametrize("options", [[], ["--strict"]])
+    def test_bundled_template_is_valid(self, template_name, options):
+        assert "Template is valid" in invoke("validate", template_name, *options)
 
-    def test_reports_yaml_syntax_error(self, tmp_path):
+    @pytest.mark.parametrize("options", [[], ["--strict"]])
+    def test_template_with_errors_exits_with_1(self, tmp_path, options):
         bad_template = tmp_path / "broken.yaml"
         bad_template.write_text("sections: [unclosed", encoding="utf-8")
-        output = invoke("validate", bad_template)
-        assert "Error loading YAML file" in output
-        assert "line 1" in output
+        result = CliRunner().invoke(cli, ["validate", str(bad_template), *options])
+        assert result.exit_code == 1
+        assert "Invalid YAML at line 1" in result.output
+
+    @pytest.mark.parametrize("options, exit_code", [([], 0), (["--strict"], 1)])
+    def test_warnings_exit_with_1_only_with_strict(self, tmp_path, options, exit_code):
+        warning_template = tmp_path / "old.yaml"
+        warning_template.write_text("groups: {}\n", encoding="utf-8")
+        result = CliRunner().invoke(cli, ["validate", str(warning_template), *options])
+        assert result.exit_code == exit_code
+        assert "used 'groups' for 'sections'" in result.output
 
 
 class TestAppdirCommand:

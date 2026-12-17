@@ -17,6 +17,10 @@ Exposes the following functions and classes:
     - XlsxReportError (class): Base class of the errors raised by XlsxReport.
     - TemplateError (class): Raised for an invalid template. Subclasses ValueError.
     - TemplateWarning (class): Warning about a template or how it matches a table.
+    - check_template (function): Returns the errors and warnings of a template file or
+        mapping, the same check as `xlsxreport validate`.
+    - TemplateIssue (class) and IssueLevel (enum): The errors and warnings that
+        `check_template` returns.
 """
 
 from importlib.metadata import PackageNotFoundError, version
@@ -26,15 +30,19 @@ from xlsxreport.builder import ReportBuilder
 from xlsxreport.compiler import prepare_compiled_sections
 from xlsxreport.exceptions import TemplateError, TemplateWarning, XlsxReportError
 from xlsxreport.template import TableTemplate
+from xlsxreport.validate import IssueLevel, TemplateIssue, check_template
 from xlsxreport.writer import SectionWriter
 
 __all__ = [
+    "IssueLevel",
     "ReportBuilder",
     "SectionWriter",
     "TableTemplate",
     "TemplateError",
+    "TemplateIssue",
     "TemplateWarning",
     "XlsxReportError",
+    "check_template",
     "get_template_path",
     "prepare_compiled_sections",
 ]

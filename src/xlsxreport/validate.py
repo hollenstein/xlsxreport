@@ -1,17 +1,21 @@
 """Module for validation of table templates and their YAML file representation.
 
 Main API functions:
-- validate_template_file_integrity(filepath: str)
-- validate_document_entry_types(template_document: dict)
+- check_template(template: str | os.PathLike | Mapping) -> list[TemplateIssue]
+- validate_template_file_integrity(filepath: str)  (used by `TableTemplate`)
+- validate_document_entry_types(template_document: dict)  (used by `TableTemplate`)
 - validate_template_content(template_document: dict)
 """
 
 from __future__ import annotations
 
 import logging
+import os
+import re
 import warnings
-from collections.abc import Hashable
+from collections.abc import Callable, Container, Hashable, Mapping
 from dataclasses import dataclass
+from difflib import get_close_matches
 from enum import Enum, IntEnum
 from typing import Any
 
@@ -19,7 +23,13 @@ import cerberus  # type: ignore
 import xlsxwriter  # type: ignore
 import yaml
 
-from xlsxreport.schemas import SETTINGS_SCHEMA, TEMPLATE_SCHEMA
+from xlsxreport.schemas import (
+    SECTION_CATEGORY_SCHEMAS,
+    SETTINGS_SCHEMA,
+    TEMPLATE_SCHEMA,
+    SectionCategory,
+    identify_section_category,
+)
 
 
 class MainSections(Enum):
@@ -70,7 +80,90 @@ class ValidationError:
         return self.message
 
 
+class IssueLevel(Enum):
+    """Severity of a `TemplateIssue`."""
+
+    ERROR = "error"
+    WARNING = "warning"
+
+
+@dataclass(frozen=True)
+class TemplateIssue:
+    """A problem found in a table template.
+
+    Attributes:
+        level: `IssueLevel.ERROR` for a problem that makes the template invalid,
+            `IssueLevel.WARNING` for a problem that is probably not what the author
+            meant.
+        path: The keys that lead to the problem, for example
+            `("sections", "Intensity", "columns", 0)`. Empty for problems of the whole
+            file.
+        message: What is wrong, and which parameter it concerns.
+    """
+
+    level: IssueLevel
+    path: tuple[Hashable, ...]
+    message: str
+
+
 # MAIN API FUNCTIONS
+def check_template(template: str | os.PathLike | Mapping) -> list[TemplateIssue]:
+    """Check a table template and return all its errors and warnings.
+
+    This is the validation behind `xlsxreport validate`. A template with errors cannot
+    be used for Excel report generation. Warnings point at problems that do not stop the
+    report from being written.
+
+    Args:
+        template: The path to a template YAML file, or a mapping with the parsed
+            template document. Duplicate keys are only found in a file, because a
+            mapping has already lost them.
+
+    Returns:
+        A list of `TemplateIssue`s. The list is empty if the template has no errors and
+        no warnings.
+
+    Raises:
+        FileNotFoundError: If `template` is a path to a file that does not exist.
+        TypeError: If `template` is neither a path nor a mapping.
+    """
+    if isinstance(template, Mapping):
+        return _check_document(template)
+    if not isinstance(template, str | os.PathLike):
+        raise TypeError(
+            "'template' must be a file path or a mapping, "
+            f"not {type(template).__name__}"
+        )
+    with open(template, encoding="utf-8") as file:
+        _, issues = check_template_text(file.read())
+    return issues
+
+
+def check_template_text(text: str) -> tuple[Any, list[TemplateIssue]]:
+    """Parse the YAML text of a table template and check it.
+
+    `check_template` uses this for files. It is also the reading step of
+    `TableTemplate`, so that files are read and checked in one way.
+
+    Args:
+        text: The content of a template YAML file.
+
+    Returns:
+        The parsed document, or None if the text is not valid YAML, and the list of
+        issues found.
+    """
+    loader = yaml.SafeLoader(text)
+    try:
+        node = loader.get_single_node()
+        issues = _duplicate_key_issues(node, loader)
+        document = loader.construct_document(node) if node is not None else None
+    except yaml.YAMLError as error:
+        return None, [_syntax_error_issue(error)]
+    finally:
+        loader.dispose()
+    return document, issues + _check_document(document)
+
+
 def validate_template_file_integrity(filepath: str) -> list[ValidationError]:
     """Validate the integrity of a table template YAML file.
 
@@ -381,7 +474,7 @@ def validate_format_descriptions(formats_section: dict) -> list[ValidationError]
     for format_name, format_description in formats_section.items():
         try:
             workbook.add_format(format_description)
-        except (AttributeError, ValueError):
+        except (AttributeError, TypeError, ValueError):
             error = ValidationError(
                 ValidationErrorType.INVALID_FORMAT,
                 ErrorLevel.ERROR,
@@ -404,7 +497,7 @@ def validate_conditional_format_descriptions(
             with warnings.catch_warnings():
                 warnings.simplefilter("error")
                 worksheet.conditional_format("A1:B2", format_description)
-        except (AttributeError, Warning):
+        except (AttributeError, KeyError, TypeError, ValueError, Warning):
             error = ValidationError(
                 ValidationErrorType.INVALID_FORMAT,
                 ErrorLevel.ERROR,
@@ -454,6 +547,26 @@ def validate_unexpected_settings_parameters(
     return errors
 
 
+def undefined_format_names(section: Mapping, formats: Container) -> list:
+    """Return the format names a section uses that are not in `formats`.
+
+    Looks at the `format` parameter and the values of `column_format`. Each name is
+    listed once, in the order of the section.
+    """
+    return _undefined_names(section, "format", "column_format", formats)
+
+
+def undefined_conditional_format_names(section: Mapping, formats: Container) -> list:
+    """Return the conditional format names a section uses that are not in `formats`.
+
+    Looks at the `conditional_format` parameter and the values of
+    `column_conditional_format`. Each name is listed once, in the order of the section.
+    """
+    return _undefined_names(
+        section, "conditional_format", "column_conditional_format", formats
+    )
+
+
 def _flatten_cerberus_errors(errors: dict, field: tuple = ()):
     """Flatten the error dictionary returned by cerberus into a list of tuples.
 
@@ -499,3 +612,374 @@ def _retrieve_used_conditional_formats(sections_section: dict) -> set[str]:
         if "column_conditional_format" in section:
             used_formats.update(section["column_conditional_format"].values())
     return used_formats
+
+
+_MERGE_KEY_TAG = "tag:yaml.org,2002:merge"
+_SELECTING_PARAMS = ("columns", "tag", "labels")
+_RENAMED_MAIN_SECTIONS = {"groups": "sections", "args": "settings"}
+_ALL_SECTION_PARAMS = {
+    name for schema in SECTION_CATEGORY_SCHEMAS.values() for name in schema
+}
+_SECTION_KIND_DESCRIPTIONS = {
+    SectionCategory.STANDARD: "a standard section (with 'columns')",
+    SectionCategory.TAG: "a tag section (with 'tag')",
+    SectionCategory.LABEL_TAG: "a label tag section (with 'tag' and 'labels')",
+    SectionCategory.COMPARISON: "a comparison section (with 'tag' and 'columns')",
+}
+
+
+_VALUE_DESCRIPTIONS = {
+    type(None): "empty",
+    str: "text",
+    int: "a number",
+    float: "a number",
+    bool: "a yes or no value",
+    list: "a list",
+}
+
+
+def _describe_value(value: Any) -> str:
+    """Describe the type of a YAML value in words for users, for example 'a list'."""
+    return _VALUE_DESCRIPTIONS.get(type(value), "a value of another type")
+
+
+def _syntax_error_issue(error: yaml.YAMLError) -> TemplateIssue:
+    if not isinstance(error, yaml.MarkedYAMLError):
+        return TemplateIssue(IssueLevel.ERROR, (), f"Invalid YAML: {error}")
+    mark = error.problem_mark
+    location = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
+    reason = " ".join(part for part in (error.context, error.problem) if part)
+    return TemplateIssue(
+        IssueLevel.ERROR, (), f"Invalid YAML{location}: {reason or str(error)}"
+    )
+
+
+def _duplicate_key_issues(
+    node: yaml.Node | None,
+    loader: yaml.SafeLoader,
+    path: tuple[Hashable, ...] = (),
+    visited: set[int] | None = None,
+) -> list[TemplateIssue]:
+    """Find keys that a mapping defines more than once, walking the YAML node tree.
+
+    PyYAML silently keeps the last of two equal keys, so the duplicates are only visible
+    before the document is constructed.
+    """
+    if visited is None:
+        visited = set()
+    if node is None or id(node) in visited:
+        return []
+    visited.add(id(node))
+
+    issues: list[TemplateIssue] = []
+    if isinstance(node, yaml.SequenceNode):
+        for index, item in enumerate(node.value):
+            issues.extend(_duplicate_key_issues(item, loader, path + (index,), visited))
+    elif isinstance(node, yaml.MappingNode):
+        lines_by_key: dict[Hashable, list[int]] = {}
+        for key_node, value_node in node.value:
+            if key_node.tag == _MERGE_KEY_TAG or not isinstance(
+                key_node, yaml.ScalarNode
+            ):
+                issues.extend(_duplicate_key_issues(value_node, loader, path, visited))
+                continue
+            key = loader.construct_object(key_node, deep=True)
+            lines_by_key.setdefault(key, []).append(key_node.start_mark.line + 1)
+            issues.extend(
+                _duplicate_key_issues(value_node, loader, path + (key,), visited)
+            )
+        for key, lines in lines_by_key.items():
+            if len(lines) > 1:
+                line_text = ", ".join(str(line) for line in lines)
+                issues.append(
+                    TemplateIssue(
+                        IssueLevel.ERROR,
+                        path + (key,),
+                        f"Key {key!r} is defined more than once, in lines {line_text}. "
+                        "Only one value can be used; delete or rename the other keys.",
+                    )
+                )
+    return issues
+
+
+def _check_document(document: Any) -> list[TemplateIssue]:
+    if not isinstance(document, Mapping):
+        found = "an empty file" if document is None else _describe_value(document)
+        return [
+            TemplateIssue(
+                IssueLevel.ERROR,
+                (),
+                "The template must be a mapping with the keys 'sections', 'formats', "
+                f"'conditional_formats' and 'settings', but it is {found}.",
+            )
+        ]
+
+    main_section_names = [e.value for e in MainSections]
+    issues: list[TemplateIssue] = []
+    for key in document:
+        if key not in main_section_names:
+            issues.append(_unknown_main_section_issue(key))
+
+    main_sections: dict[str, Mapping] = {}
+    for name in main_section_names:
+        value = document.get(name)
+        # An empty main section counts as a missing one, as it did before.
+        if value is None:
+            continue
+        if not isinstance(value, Mapping):
+            issues.append(
+                TemplateIssue(
+                    IssueLevel.ERROR,
+                    (name,),
+                    f"'{name}' must be a mapping, but it is {_describe_value(value)}.",
+                )
+            )
+            continue
+        main_sections[name] = value
+
+    formats = main_sections.get("formats", {})
+    conditional_formats = main_sections.get("conditional_formats", {})
+    issues.extend(_check_settings(main_sections.get("settings", {})))
+    issues.extend(
+        _check_format_descriptions(
+            formats, "formats", "format", validate_format_descriptions
+        )
+    )
+    issues.extend(
+        _check_format_descriptions(
+            conditional_formats,
+            "conditional_formats",
+            "conditional format",
+            validate_conditional_format_descriptions,
+        )
+    )
+    issues.extend(
+        _check_sections(main_sections.get("sections", {}), formats, conditional_formats)
+    )
+    return issues
+
+
+def _unknown_main_section_issue(key: Hashable) -> TemplateIssue:
+    message = (
+        f"Unknown top-level key {key!r} is ignored. The top-level keys are 'sections', "
+        "'formats', 'conditional_formats' and 'settings'."
+    )
+    if key in _RENAMED_MAIN_SECTIONS:
+        new_key = _RENAMED_MAIN_SECTIONS[key]
+        message += (
+            f" Templates from before 0.1.0 used {key!r} for {new_key!r}; "
+            "rename the key."
+        )
+    return TemplateIssue(IssueLevel.WARNING, (key,), message)
+
+
+def _check_settings(settings: Mapping) -> list[TemplateIssue]:
+    issues: list[TemplateIssue] = []
+    known_settings = {}
+    for name, value in settings.items():
+        path = ("settings", name)
+        if not isinstance(name, str):
+            issues.append(
+                TemplateIssue(
+                    IssueLevel.ERROR,
+                    path,
+                    f"Setting names must be text, but {name!r} is not.",
+                )
+            )
+        elif name not in SETTINGS_SCHEMA:
+            issues.append(
+                TemplateIssue(
+                    IssueLevel.WARNING,
+                    path,
+                    f"Unknown setting {name!r} is ignored. The known settings are "
+                    f"{', '.join(SETTINGS_SCHEMA)}.",
+                )
+            )
+        else:
+            known_settings[name] = value
+
+    validator = cerberus.Validator(require_all=False, allow_unknown=False)
+    if not validator.validate(known_settings, SETTINGS_SCHEMA):
+        issues.extend(_cerberus_issues(validator, ("settings",), "setting"))
+    return issues
+
+
+def _check_format_descriptions(
+    formats: Mapping,
+    main_section: str,
+    label: str,
+    xlsxwriter_check: Callable[[dict], list[ValidationError]],
+) -> list[TemplateIssue]:
+    issues: list[TemplateIssue] = []
+    valid_formats = {}
+    for name, description in formats.items():
+        path = (main_section, name)
+        if not isinstance(name, str):
+            issues.append(
+                TemplateIssue(
+                    IssueLevel.ERROR,
+                    path,
+                    f"{label.capitalize()} names must be text, but {name!r} is not.",
+                )
+            )
+        if not isinstance(description, Mapping):
+            issues.append(
+                TemplateIssue(
+                    IssueLevel.ERROR,
+                    path,
+                    f"The {label} {name!r} must be a mapping of format properties, "
+                    f"but it is {_describe_value(description)}.",
+                )
+            )
+        else:
+            valid_formats[name] = description
+
+    for error in xlsxwriter_check(valid_formats):
+        name = error.field[-1]
+        issues.append(
+            TemplateIssue(
+                IssueLevel.WARNING,
+                error.field,
+                f"The {label} {name!r} is not accepted by xlsxwriter, so it may not be "
+                "applied as written.",
+            )
+        )
+    return issues
+
+
+def _check_sections(
+    sections: Mapping, formats: Mapping, conditional_formats: Mapping
+) -> list[TemplateIssue]:
+    issues: list[TemplateIssue] = []
+    for name, section in sections.items():
+        path = ("sections", name)
+        if not isinstance(name, str):
+            issues.append(
+                TemplateIssue(
+                    IssueLevel.ERROR,
+                    path,
+                    f"Section names must be text, but {name!r} is not.",
+                )
+            )
+        if not isinstance(section, Mapping):
+            issues.append(
+                TemplateIssue(
+                    IssueLevel.ERROR,
+                    path,
+                    f"The section {name!r} must be a mapping of section parameters, "
+                    f"but it is {_describe_value(section)}.",
+                )
+            )
+            continue
+        issues.extend(_check_section(name, section, formats, conditional_formats))
+    return issues
+
+
+def _check_section(
+    name: Hashable, section: Mapping, formats: Mapping, conditional_formats: Mapping
+) -> list[TemplateIssue]:
+    path = ("sections", name)
+    category = identify_section_category(section)
+    if category is SectionCategory.UNKNOWN:
+        found = [param for param in _SELECTING_PARAMS if param in section]
+        found_text = ", ".join(repr(param) for param in found) or "none of them"
+        return [
+            TemplateIssue(
+                IssueLevel.ERROR,
+                path,
+                "The section needs 'columns' (standard section), 'tag' (tag section), "
+                "'tag' and 'labels' (label tag section) or 'tag' and 'columns' "
+                f"(comparison section), but it has {found_text}.",
+            )
+        ]
+
+    schema = SECTION_CATEGORY_SCHEMAS[category]
+    kind = _SECTION_KIND_DESCRIPTIONS[category]
+    issues: list[TemplateIssue] = []
+    for param in section:
+        if param in schema:
+            continue
+        if param in _ALL_SECTION_PARAMS:
+            message = f"Parameter {param!r} is not allowed in {kind}."
+        else:
+            message = f"Unknown parameter {param!r}."
+            if matches := get_close_matches(str(param), sorted(schema), n=1):
+                message += f" Did you mean {matches[0]!r}?"
+        issues.append(TemplateIssue(IssueLevel.ERROR, path + (param,), message))
+
+    validator = cerberus.Validator(require_all=False, allow_unknown=False)
+    allowed = {param: value for param, value in section.items() if param in schema}
+    if not validator.validate(allowed, schema):
+        issues.extend(_cerberus_issues(validator, path, "parameter"))
+
+    if category in (SectionCategory.TAG, SectionCategory.LABEL_TAG) and isinstance(
+        section["tag"], str
+    ):
+        try:
+            re.compile(section["tag"])
+        except re.error as error:
+            issues.append(
+                TemplateIssue(
+                    IssueLevel.ERROR,
+                    path + ("tag",),
+                    f"Parameter 'tag' is not a valid regular expression: {error}. Tag "
+                    "sections read 'tag' as a regular expression, so escape special "
+                    "characters such as '(' with a backslash.",
+                )
+            )
+
+    for format_name in undefined_format_names(section, formats):
+        issues.append(
+            TemplateIssue(
+                IssueLevel.WARNING,
+                path,
+                f"The section uses the format {format_name!r}, which is not defined in "
+                "'formats'. The default format is used instead.",
+            )
+        )
+    for format_name in undefined_conditional_format_names(section, conditional_formats):
+        issues.append(
+            TemplateIssue(
+                IssueLevel.WARNING,
+                path,
+                f"The section uses the conditional format {format_name!r}, which is "
+                "not defined in 'conditional_formats'. No conditional format is "
+                "applied.",
+            )
+        )
+    return issues
+
+
+def _cerberus_issues(
+    validator: Any, path: tuple[Hashable, ...], what: str
+) -> list[TemplateIssue]:
+    return [
+        TemplateIssue(
+            IssueLevel.ERROR,
+            path + field,
+            f"The {what} {_dotted(field)!r} is invalid: {description}.",
+        )
+        for field, description in _flatten_cerberus_errors(validator.errors)
+    ]
+
+
+def _dotted(field: tuple[Hashable, ...]) -> str:
+    return ".".join(str(part) for part in field)
+
+
+def _undefined_names(
+    section: Mapping, single_key: str, column_key: str, defined: Container
+) -> list:
+    used: list = []
+    if (name := section.get(single_key)) is not None:
+        used.append(name)
+    column_names = section.get(column_key)
+    if isinstance(column_names, Mapping):
+        used.extend(column_names.values())
+
+    undefined: list = []
+    for name in used:
+        is_defined = isinstance(name, Hashable) and name in defined
+        if not is_defined and name not in undefined:
+            undefined.append(name)
+    return undefined

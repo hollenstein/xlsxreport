@@ -15,6 +15,10 @@ import pandas as pd
 from xlsxreport.exceptions import TemplateWarning
 from xlsxreport.schemas import DEFAULT_SETTINGS
 from xlsxreport.template import SectionCategory
+from xlsxreport.validate import (
+    undefined_conditional_format_names,
+    undefined_format_names,
+)
 
 BORDER_TYPE: int = 2  # 2 = thick line, see xlsxwriter.format.Format().set_border()
 DEFAULT_FORMAT = {"num_format": "General"}
@@ -1042,37 +1046,25 @@ def _warn_undefined_formats(table_template: TableTemplate) -> None:
     """Warn about format and conditional format names missing from the template."""
     for section_name, section in table_template.sections.items():
         section_template = section.to_dict()
-
-        format_names: list[str] = []
-        if (section_format := section_template.get("format")) is not None:
-            format_names.append(section_format)
-        format_names.extend(section_template.get("column_format", {}).values())
-        for name in dict.fromkeys(format_names):
-            if name not in table_template.formats:
-                warnings.warn(
-                    f"Section {section_name!r} uses undefined format {name!r}; "
-                    f"falling back to the default format. Define {name!r} in the "
-                    "template's 'formats' or fix the name.",
-                    TemplateWarning,
-                    stacklevel=3,
-                )
-
-        conditional_names: list[str] = []
-        if (section_cond := section_template.get("conditional_format")) is not None:
-            conditional_names.append(section_cond)
-        conditional_names.extend(
-            section_template.get("column_conditional_format", {}).values()
-        )
-        for name in dict.fromkeys(conditional_names):
-            if name not in table_template.conditional_formats:
-                warnings.warn(
-                    f"Section {section_name!r} uses undefined conditional format "
-                    f"{name!r}; no conditional format will be applied. Define "
-                    f"{name!r} in the template's 'conditional_formats' or fix the "
-                    "name.",
-                    TemplateWarning,
-                    stacklevel=3,
-                )
+        for name in undefined_format_names(section_template, table_template.formats):
+            warnings.warn(
+                f"Section {section_name!r} uses undefined format {name!r}; "
+                f"falling back to the default format. Define {name!r} in the "
+                "template's 'formats' or fix the name.",
+                TemplateWarning,
+                stacklevel=3,
+            )
+        for name in undefined_conditional_format_names(
+            section_template, table_template.conditional_formats
+        ):
+            warnings.warn(
+                f"Section {section_name!r} uses undefined conditional format "
+                f"{name!r}; no conditional format will be applied. Define "
+                f"{name!r} in the template's 'conditional_formats' or fix the "
+                "name.",
+                TemplateWarning,
+                stacklevel=3,
+            )
 
 
 def _intensities_in_logspace(data: pd.DataFrame | np.ndarray | Iterable) -> np.bool_:

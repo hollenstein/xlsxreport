@@ -4,9 +4,14 @@
 
 ### Added
 - The exceptions `XlsxReportError` and `TemplateError` (a `ValueError`) and the warning `TemplateWarning` (a `UserWarning`) are exported from `xlsxreport`.
+- `xlsxreport.check_template` returns all errors and warnings of a template file or mapping as `TemplateIssue`s (with `IssueLevel`). `xlsxreport validate` uses this one check. Each issue names the parameter it concerns, and unknown section parameters get a suggestion for the name they may have meant.
+- `xlsxreport validate` finds duplicate keys in a template file, for example two sections with the same name, and reports them as errors.
+- `xlsxreport validate --strict` also exits with 1 on warnings.
 
 ### Changed
 - The warnings about undefined format names and about no matching template section are now `TemplateWarning`s. They are still `UserWarning`s, so existing warning filters keep working.
+- `xlsxreport validate` exits with 1 when the template has errors, for example a YAML syntax error. Before, it exited with 0. Scripts that check the exit code should be reviewed.
+- `xlsxreport validate` no longer reports the expected main sections as missing, nor the formats and settings that are not used or not given. These notes were informational and made valid templates look wrong.
 
 ## [0.1.2] - 2026-12-16
 
