@@ -13,10 +13,10 @@ import numpy as np
 import pandas as pd
 
 from xlsxreport.exceptions import TemplateWarning
+from xlsxreport.schemas import DEFAULT_SETTINGS
 from xlsxreport.template import SectionCategory
 
 BORDER_TYPE: int = 2  # 2 = thick line, see xlsxwriter.format.Format().set_border()
-DEFAULT_COL_WIDTH: float = 64
 DEFAULT_FORMAT = {"num_format": "General"}
 REMAINING_COL_FORMAT = {"num_format": "General"}
 NAN_REPLACEMENT_SYMBOL = ""
@@ -99,7 +99,7 @@ class CompiledSection:
             if col not in self.column_conditional_formats:
                 self.column_conditional_formats[col] = {}
             if col not in self.column_widths:
-                self.column_widths[col] = DEFAULT_COL_WIDTH
+                self.column_widths[col] = DEFAULT_SETTINGS["column_width"]
             if col not in self.headers:
                 self.headers[col] = col
             if col not in self.header_formats:
@@ -430,7 +430,7 @@ def compile_remaining_column_section(
     section_compiler = StandardSectionCompiler(table_template)
     section_template = {
         "columns": selected_cols,
-        "width": DEFAULT_COL_WIDTH,
+        "width": DEFAULT_SETTINGS["column_width"],
         "hide_section": True,
     }
     section = section_compiler.compile(section_template, table)[0]
@@ -782,7 +782,7 @@ def eval_comparison_group_conditional_format_names(
 def eval_tag_sample_headers(
     columns: Iterable[str],
     section_template: Mapping,
-    log2_tag: str = "",
+    log2_tag: str = DEFAULT_SETTINGS["log2_tag"],
 ) -> dict[str, str]:
     """Returns header names for each column.
 
@@ -899,7 +899,7 @@ def eval_column_conditional_formats(
 def eval_column_widths(
     columns: Iterable[str],
     section_template: Mapping,
-    default_width: float = 64,
+    default_width: float = DEFAULT_SETTINGS["column_width"],
 ) -> dict[str, float]:
     """Returns column widths for each column in the section.
 

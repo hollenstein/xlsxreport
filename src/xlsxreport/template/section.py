@@ -1,74 +1,16 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from enum import Enum
 from typing import Any
 
 import cerberus  # type: ignore
 
+from xlsxreport.schemas import (
+    SECTION_CATEGORY_SCHEMAS,
+    SectionCategory,
+    identify_section_category,
+)
 from xlsxreport.template._repr import dict_to_string
-
-OPTIONAL_SECTION_PARAMS: dict[str, dict] = {
-    "format": {"type": "string"},
-    "column_format": {"type": "dict"},
-    "conditional_format": {"type": "string"},
-    "column_conditional_format": {"type": "dict"},
-    "header_format": {"type": "dict"},
-    "supheader": {"type": "string"},
-    "supheader_format": {"type": "dict"},
-    "width": {"type": "float"},
-    "border": {"type": "boolean", "default": False},
-}
-
-
-STANDARD_SECTION_SCHEMA: dict[str, dict] = {
-    "columns": {"required": True, "type": "list", "schema": {"type": "string"}},
-    **OPTIONAL_SECTION_PARAMS,
-}
-
-
-TAG_SECTION_SCHEMA: dict[str, dict] = {
-    "tag": {"required": True, "type": "string"},
-    "remove_tag": {"type": "boolean", "default": False},
-    "log2": {"type": "boolean", "default": False},
-    **OPTIONAL_SECTION_PARAMS,
-}
-
-LABEL_TAG_SECTION_SCHEMA: dict[str, dict] = {
-    "tag": {"required": True, "type": "string"},
-    "labels": {"required": True, "type": "list", "schema": {"type": "string"}},
-    "remove_tag": {"type": "boolean", "default": False},
-    "log2": {"type": "boolean", "default": False},
-    **OPTIONAL_SECTION_PARAMS,
-}
-
-
-COMPARISON_SECTION_SCHEMA: dict[str, dict] = {
-    "tag": {"required": True, "type": "string"},
-    "columns": {"required": True, "type": "list", "schema": {"type": "string"}},
-    "replace_comparison_tag": {"type": "string"},
-    "remove_tag": {"type": "boolean", "default": False},
-    **OPTIONAL_SECTION_PARAMS,
-}
-
-
-class SectionCategory(Enum):
-    """Enum for section categories."""
-
-    UNKNOWN = -1
-    STANDARD = 1
-    TAG = 2
-    LABEL_TAG = 3
-    COMPARISON = 4
-
-
-_template_section_schemas = {
-    SectionCategory.UNKNOWN: OPTIONAL_SECTION_PARAMS,
-    SectionCategory.STANDARD: STANDARD_SECTION_SCHEMA,
-    SectionCategory.TAG: TAG_SECTION_SCHEMA,
-    SectionCategory.LABEL_TAG: LABEL_TAG_SECTION_SCHEMA,
-    SectionCategory.COMPARISON: COMPARISON_SECTION_SCHEMA,
-}
 
 
 class TemplateSection:
@@ -83,13 +25,14 @@ class TemplateSection:
     def __init__(self, data: dict):
         if not isinstance(data, dict):
             raise TypeError("'data' must be a dictionary")
-        if (category := _identify_section_category(data)) == SectionCategory.UNKNOWN:
+        self._validator = cerberus.Validator(require_all=False, allow_unknown=False)
+        category = identify_section_category(data)
+        if not self._matches_category(category, data):
             raise ValueError(
                 "The specified parameters do not comply with any section schema."
             )
 
         self._set_section_attributes(category, data)
-        self._validator = cerberus.Validator(require_all=False, allow_unknown=False)
 
     def __contains__(self, key: str) -> bool:
         return key in self.data
@@ -111,8 +54,8 @@ class TemplateSection:
             self.data[key] = value
             return
 
-        category = _identify_section_category(updated_data)
-        if category == SectionCategory.UNKNOWN:
+        category = identify_section_category(updated_data)
+        if not self._matches_category(category, updated_data):
             raise ValueError(
                 f"Setting '{key}' to {value} results in an invalid template section."
             )
@@ -140,28 +83,14 @@ class TemplateSection:
         """Return a copy of the section as a dictionary."""
         return deepcopy(self.data)
 
+    def _matches_category(self, category: SectionCategory, data: dict) -> bool:
+        """Check that the parameters in `data` are valid for the `category`."""
+        if category == SectionCategory.UNKNOWN:
+            return False
+        return self._validator.validate(data, SECTION_CATEGORY_SCHEMAS[category])
+
     def _set_section_attributes(self, category: SectionCategory, data: dict) -> None:
         """Set data, section category, and category schema."""
         self.category = category
         self.data = deepcopy(data)
-        self.schema = deepcopy(_template_section_schemas[self.category])
-
-
-def _identify_section_category(section: dict) -> SectionCategory:
-    """Use section schemas to identify the category of a section."""
-    validator = cerberus.Validator()
-    validator.allow_unknown = False
-    validator.require_all = False
-    matched_categories = []
-    for category, schema in _template_section_schemas.items():
-        if validator.validate(section, schema):
-            matched_categories.append(category)
-
-    if len(matched_categories) > 1:
-        raise ValueError(
-            f"Section matched to multiple categories: {matched_categories}"
-        )
-
-    if not matched_categories:
-        return SectionCategory.UNKNOWN
-    return matched_categories[0]
+        self.schema = deepcopy(SECTION_CATEGORY_SCHEMAS[self.category])

@@ -14,6 +14,8 @@ import xlsxwriter.format  # type: ignore
 import xlsxwriter.worksheet  # type: ignore
 from xlsxwriter.utility import xl_col_to_name, xl_rowcol_to_cell  # type: ignore
 
+from xlsxreport.schemas import DEFAULT_SETTINGS
+
 EXCEL_MAX_ROWS = 1_048_576
 EXCEL_MAX_COLUMNS = 16_384
 EXCEL_MAX_STRING_LENGTH = 32_767
@@ -93,12 +95,12 @@ class SectionWriter:
                 for example a list, or is a date or time with a timezone.
         """
         sections = list(sections)
-        settings = settings if settings is not None else {}
-        write_supheader: bool = settings.get("write_supheader", False)
-        supheader_height: float = settings.get("supheader_height", 20)
-        header_height: float = settings.get("header_height", 20)
-        add_autofiler: bool = settings.get("add_autofilter", True)
-        freeze_cols: int = settings.get("freeze_cols", 1)
+        settings = {**DEFAULT_SETTINGS, **(settings or {})}
+        write_supheader: bool = settings["write_supheader"]
+        supheader_height: float = settings["supheader_height"]
+        header_height: float = settings["header_height"]
+        add_autofiler: bool = settings["add_autofilter"]
+        freeze_cols: int = settings["freeze_cols"]
 
         header_row = start_row
         values_row = start_row + 1

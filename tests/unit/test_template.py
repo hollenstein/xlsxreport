@@ -64,6 +64,13 @@ class TestTableTemplate:
         template = TableTemplate.from_dict(default_template)
         assert template.to_dict() == default_template
 
+    @pytest.mark.parametrize(
+        "section",
+        [{"columns": ["Column 1"], "border": None}, {"tag": "Intensity", "log2": None}],
+    )
+    def test_empty_boolean_section_parameter_still_loads(self, section):
+        assert "section_1" in TableTemplate.from_dict({"sections": {"section_1": section}}).sections
+
     def test_load_imports_all_sections_properly(self, default_template_path, default_template):  # fmt: skip
         template = TableTemplate.load(default_template_path)
         assert template.to_dict() == default_template
@@ -125,6 +132,21 @@ class TestTableTemplateSections:
             "width": 12.5,
             "labels": ["A", "B"],
         }
+
+    @pytest.mark.parametrize(
+        "section",
+        [{"columns": [1]}, {"columns": ["Column 4"], "log2": True}, {"tag": "Intensity", "labels": "A"}],
+    )
+    def test_invalid_section_parameters_raise_value_error(self, default_template, section):
+        with pytest.raises(ValueError):
+            TableTemplate.from_dict({"sections": {**default_template["sections"], "new": section}})
+
+    @pytest.mark.parametrize("key, value", [("labels", [1]), ("columns", ["Column 4"])])
+    def test_invalid_value_raises_and_keeps_the_section(self, default_template, key, value):
+        template = TableTemplate.from_dict(default_template)
+        with pytest.raises(ValueError):
+            template.sections["section_3"][key] = value
+        assert template.to_dict()["sections"]["section_3"] == default_template["sections"]["section_3"]
 
     @pytest.mark.parametrize("section", ["section_2", 1, -2])
     def test_remove_deletes_the_section(self, default_template, section):
