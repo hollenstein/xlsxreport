@@ -72,7 +72,8 @@ class TableTemplateSections(UserDict):
 
         Args:
             section_name: The name of the new section.
-            section: The parameters of the new section or a TemplateSection object.
+            section: The parameters of the new section or a `TemplateSection`. The
+                template stores a copy of it.
         """
         self.data[section_name] = _to_template_section(section_name, section)
 
@@ -83,7 +84,8 @@ class TableTemplateSections(UserDict):
 
         Args:
             section_name: The name of the new section.
-            section: The parameters of the new section or a TemplateSection object.
+            section: The parameters of the new section or a `TemplateSection`. The
+                template stores a copy of it.
             to: The index to insert the new section at or the name of the section to
                 insert the new section before. If a negative position is specified it is
                 counted from the end of the dict. I.e. -1 will insert the key-value pair
@@ -145,9 +147,13 @@ class TableTemplateSections(UserDict):
 
 
 def _to_template_section(name: str, section: dict | TemplateSection) -> TemplateSection:
-    """Return `section` as a `TemplateSection`, naming the section in errors."""
+    """Return a new `TemplateSection` from `section`, naming the section in errors.
+
+    A `TemplateSection` is copied, so that the container never shares a section, or
+    one of its nested parameters, with the caller.
+    """
     if isinstance(section, TemplateSection):
-        return section
+        section = section.to_dict()
     raise_template_issues(check_section(section), f"The section {name!r}")
     return TemplateSection(section)
 

@@ -59,6 +59,8 @@ def build_template(tmp_path, constructor: str, document: dict) -> TableTemplate:
         return TableTemplate.load(create_yaml_from_string(tmp_path, yaml.safe_dump(document)))
     if constructor == "from_dict":
         return TableTemplate.from_dict(document)
+    if constructor == "from_yaml":
+        return TableTemplate.from_yaml(yaml.safe_dump(document))
     return TableTemplate(**document)
 
 
@@ -75,6 +77,14 @@ class TestTableTemplate:
     def test_from_dict_to_dict_roundtrip(self, default_template):
         template = TableTemplate.from_dict(default_template)
         assert template.to_dict() == default_template
+
+    def test_from_yaml_to_dict_roundtrip(self, default_template):
+        template = TableTemplate.from_yaml(yaml.safe_dump(default_template))
+        assert template.to_dict() == default_template
+
+    def test_from_yaml_with_a_file_path_raises_type_error(self, default_template_path):
+        with pytest.raises(TypeError, match="load"):
+            TableTemplate.from_yaml(default_template_path)
 
     @pytest.mark.parametrize(
         "section",
@@ -120,20 +130,26 @@ class TestTableTemplate:
             "settings:\n  freeze_cols: two\n  column_width: -1\n",
         ],
     )
-    def test_load_raises_template_error_listing_every_error_of_check_template(self, content, tmp_path):
+    @pytest.mark.parametrize("constructor", ["load", "from_yaml"])
+    def test_yaml_constructors_raise_template_error_listing_every_error_of_check_template(
+        self, content, tmp_path, constructor
+    ):
         yaml_path = create_yaml_from_string(tmp_path, content)
         errors = [issue for issue in check_template(yaml_path) if issue.level is IssueLevel.ERROR]
         with pytest.raises(TemplateError) as error_info:
-            TableTemplate.load(yaml_path)
+            if constructor == "load":
+                TableTemplate.load(yaml_path)
+            else:
+                TableTemplate.from_yaml(content)
         assert errors
         assert all(error.message in str(error_info.value) for error in errors)
 
-    @pytest.mark.parametrize("constructor", ["load", "from_dict", "init"])
+    @pytest.mark.parametrize("constructor", ["load", "from_yaml", "from_dict", "init"])
     def test_constructors_warn_about_an_unknown_setting(self, tmp_path, constructor):
         with pytest.warns(TemplateWarning, match="freeze_colz"):
             build_template(tmp_path, constructor, {"settings": {"freeze_colz": 1}})
 
-    @pytest.mark.parametrize("constructor", ["load", "from_dict", "init"])
+    @pytest.mark.parametrize("constructor", ["load", "from_yaml", "from_dict", "init"])
     def test_constructors_do_not_warn_about_an_undefined_format_name(self, tmp_path, constructor):
         document = {"sections": {"A": {"columns": ["a"], "format": "missing"}}}
         with warnings.catch_warnings():
@@ -211,6 +227,27 @@ class TestTableTemplateSections:
         template = TableTemplate.from_dict(default_template)
         template.sections.reposition(section, to)
         assert list(template.to_dict()["sections"]) == ["section_3", "section_1", "section_2"]
+
+    @pytest.mark.parametrize("method", ["add", "setitem", "insert"])
+    def test_adding_a_template_section_stores_a_copy(self, default_template, method):
+        template = TableTemplate.from_dict(default_template)
+        source = template.sections["section_3"]
+        if method == "add":
+            template.sections.add("copy", source)
+        elif method == "setitem":
+            template.sections["copy"] = source
+        else:
+            template.sections.insert("copy", source, 0)
+        source["supheader_format"]["bold"] = False
+        template.sections["copy"]["log2"] = False
+
+        assert template.sections["copy"] is not source
+        assert template.sections["copy"].to_dict() == {
+            "tag": "Intensity",
+            "log2": False,
+            "supheader_format": {"bold": True},
+        }
+        assert source.to_dict() == {"tag": "Intensity", "log2": True, "supheader_format": {"bold": False}}
 
     @pytest.mark.parametrize("use_item_assignment", [False, True])
     def test_adding_a_dict_appends_a_section_independent_of_the_dict(self, default_template, use_item_assignment):

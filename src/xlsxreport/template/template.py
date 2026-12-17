@@ -27,9 +27,9 @@ class TableTemplate:
     """Representation of a table template and its configuration.
 
     The template is checked like `xlsxreport validate` checks it, by all constructors
-    (`TableTemplate`, `from_dict` and `load`). Format names that sections use but the
-    template does not define are left to the compiler, which warns about them when a
-    table is compiled.
+    (`TableTemplate`, `from_dict`, `from_yaml` and `load`). Format names that sections
+    use but the template does not define are left to the compiler, which warns about
+    them when a table is compiled.
 
     Args:
         sections: A dictionary containing template section descriptions.
@@ -126,6 +126,37 @@ class TableTemplate:
         issues = check_template_document(template_document, undefined_formats=False)
         raise_template_issues(issues, "The template")
         return cls._from_checked_document(template_document)
+
+    @classmethod
+    def from_yaml(cls, text: str) -> TableTemplate:
+        """Create a `TableTemplate` instance from the text of a YAML template.
+
+        The text is checked like `load` checks a template file.
+
+        Args:
+            text: The content of a table template YAML file.
+
+        Returns:
+            A `TableTemplate` instance.
+
+        Raises:
+            TypeError: If `text` is not a string, for example a file path.
+            TemplateError: If the template has errors, for example a YAML syntax error
+                or a key that is defined twice. The message lists all of them.
+
+        Warns:
+            TemplateWarning: For each warning of the template check, for example an
+                unknown setting or an unknown top-level key.
+        """
+        if not isinstance(text, str):
+            raise TypeError(
+                "TableTemplate.from_yaml expects the text of a template, not a "
+                f"{type(text).__name__}. To read a template file, use "
+                "TableTemplate.load(path)."
+            )
+        document, issues = check_template_text(text, undefined_formats=False)
+        raise_template_issues(issues, "The template")
+        return cls._from_checked_document(document)
 
     @classmethod
     def load(cls, filepath) -> TableTemplate:

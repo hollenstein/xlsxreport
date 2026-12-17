@@ -101,7 +101,8 @@ def check_template_text(
     """Parse the YAML text of a table template and check it.
 
     `check_template` uses this for files. It is also the reading step of
-    `TableTemplate.load`, so that files are read and checked in one way.
+    `TableTemplate.load` and `TableTemplate.from_yaml`, so that YAML templates are
+    read and checked in one way.
 
     Args:
         text: The content of a template YAML file.

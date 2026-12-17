@@ -7,6 +7,7 @@
 - `xlsxreport.check_template` returns all errors and warnings of a template file or mapping as `TemplateIssue`s (with `IssueLevel`). `xlsxreport validate` uses this one check. Each issue names the parameter it concerns, and unknown section parameters get a suggestion for the name they may have meant.
 - `xlsxreport validate` finds duplicate keys in a template file, for example two sections with the same name, and reports them as errors.
 - `xlsxreport validate --strict` also exits with 1 on warnings.
+- `TableTemplate.from_yaml` creates a template from the text of a YAML template and checks it like `TableTemplate.load`.
 
 ### Changed
 - The warnings about undefined format names and about no matching template section are now `TemplateWarning`s. They are still `UserWarning`s, so existing warning filters keep working.
@@ -15,6 +16,7 @@
 - `TableTemplate`, `TableTemplate.from_dict` and `TableTemplate.load` check templates in the same way as `xlsxreport validate`. They raise one `TemplateError` that lists every error with the parameter it concerns, instead of a `ValueError` with a generic message. `TemplateError` is a `ValueError`, so existing `except ValueError` clauses keep working. `TableTemplate.load` reads the file once.
 - Breaking: a template file with a key that is defined twice, for example two sections with the same name, no longer loads. Before, the last value silently replaced the others. A tag section with a `tag` that is not a valid regular expression also no longer loads; before, it loaded but every report with it failed.
 - Loading or creating a `TableTemplate` emits a `TemplateWarning` for unknown top-level keys (such as `groups` and `args` from before 0.1.0), unknown settings, and format descriptions that xlsxwriter does not accept. Before, these were ignored silently. Format names that are used but not defined are still only reported when a table is compiled.
+- Breaking: `template.sections.add`, `insert` and item assignment store a copy of a `TemplateSection` that is passed to them. Before, the template and the caller shared the section, so changing one changed the other, also when the same section was added to two templates.
 - Breaking: `TemplateSection` and `template.sections.add`, `insert` and item assignment raise a `TemplateError` that names the invalid parameters (and the section), instead of a generic `ValueError`, or a `TypeError` when the parameters were not a dictionary.
 
 ### Removed
