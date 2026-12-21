@@ -336,6 +336,14 @@ class TestTableTemplateSections:
         template.sections.insert("new", {"columns": ["Column 4"]}, to)
         assert list(template.to_dict()["sections"]) == ["section_1", "section_2", "new", "section_3"]
 
+    @pytest.mark.parametrize("to", ["section_1", "section_2", 0, -1])
+    def test_insert_with_an_existing_name_raises_and_keeps_the_sections(self, default_template, to):
+        template = TableTemplate.from_dict(default_template)
+        with pytest.raises(ValueError, match="'section_2' already exists"):
+            template.sections.insert("section_2", {"columns": ["Column 4"]}, to)
+        assert list(template.sections) == list(default_template["sections"])
+        assert template.sections.to_dict() == default_template["sections"]
+
     def test_insert_copy_from_to_dict_is_independent_of_original(self, default_template):
         template = TableTemplate.from_dict(default_template)
         template.sections.insert("copy", template.sections["section_3"].to_dict(), "section_3")

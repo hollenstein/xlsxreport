@@ -92,7 +92,18 @@ class TableTemplateSections(UserDict):
             to: The name of the section to insert the new section before, or the index
                 that the new section has afterwards. A negative index is counted from
                 the end, so -1 makes it the last section.
+
+        Raises:
+            ValueError: If a section called `section_name` already exists, or if `to` is
+                not valid.
+            TemplateError: If the parameters are not a valid section. No section is
+                added.
         """
+        if section_name in self.data:
+            raise ValueError(
+                f"A section named {section_name!r} already exists. Choose another name "
+                "for the new section, or remove the existing section first."
+            )
         template_section = _to_template_section(section_name, section)
         if isinstance(to, int):
             self.data = _insert_item_at_position(

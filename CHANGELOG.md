@@ -40,6 +40,7 @@
 - Breaking: `xlsxreport compile` reads an input file that ends in `.csv` with a comma as separator, unless `-s/--sep` is given. Before, every file was read with a tab by default.
 
 ### Fixes
+- `template.sections.insert` raises a `ValueError` when a section with the given name already exists, as `duplicate` does, and leaves the sections unchanged. Before, it either replaced the parameters of the existing section without moving it, or moved the existing section and ignored the new parameters, depending on the position.
 - Label tag sections write all columns that match a label. Before, when several columns had the same label, for example `Intensity A` and `iBAQ A` with the tag `Intensity|iBAQ`, some columns could be left out or written in the wrong order, without a warning.
 - `template.settings.get(name)` returns the default of a setting that is not set, as `template.settings[name]` does, instead of `None`. The representation of the settings now shows these defaults.
 - `ReportBuilder` raises a `ValueError` as soon as a tab is added with an empty name or with a name that differs from another tab only in upper and lower case, which Excel does not distinguish. Before, the second case failed only when the report was built, and an empty name was replaced with a default name, so its link in the table of contents did not work.
