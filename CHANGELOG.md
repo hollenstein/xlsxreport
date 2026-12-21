@@ -14,6 +14,7 @@
 - `xlsxreport --version` prints the installed version.
 - `TemplateSection` can be edited like a dictionary: `del`, `pop`, `setdefault`, `update`, `keys`, `len` and iteration work. Each change is checked, and an invalid change raises a `TemplateError` and leaves the section unchanged. `update` checks all its changes together, so one call can change the kind of a section and set parameters that only the new kind allows.
 - `TableTemplate.copy()` and `TemplateSection.copy()` return a copy that is independent of the original.
+- `template.sections.duplicate(name, new_name, to=None, **changes)` adds a copy of a section under a new name, by default at the end, and sets the given parameters in the copy, for example `template.sections.duplicate("Intensity", "LFQ", tag="LFQ intensity")`.
 
 ### Changed
 - The warnings about undefined format names and about no matching template section are now `TemplateWarning`s. They are still `UserWarning`s, so existing warning filters keep working.
@@ -29,6 +30,8 @@
 - Breaking: assigning an unknown setting or an invalid value, for example `template.settings["colum_width"] = 45`, raises a `TemplateError` that suggests the setting that may have been meant. Before, the assignment was accepted and an unknown setting had no effect. An unknown setting in a template file is still only a warning.
 - Breaking: assigning to `template.formats` or `template.conditional_formats` raises a `TemplateError` when the name is not text or the description is not a mapping, and emits a `TemplateWarning` when xlsxwriter does not accept the description. Before, any assignment was accepted.
 - Breaking: a template stores a copy of the format descriptions it is given, by the constructor and by assignment. Before, changing a description that was passed to a template also changed the template.
+- Breaking: a negative index in `template.sections.insert` is the position that the new section has afterwards, as in `reposition`, so `-1` makes it the last section. Before, `-1` inserted it before the last section.
+- Breaking: `template.sections[key]` raises a `TypeError` when `key` is neither a name nor an index, for example `1.5`. Before, it returned `None`.
 - `xlsxreport compile` exits with 1 and lists the errors of an invalid template, each with the parameter it concerns, instead of showing a traceback. The template is checked before the table is read.
 - Breaking: `xlsxreport compile -o/--outfile` takes the path of the report file. A relative path is relative to the current directory; before, `-o` took a file name that was placed next to the input file. Without `-o`, the report is still written next to the input file.
 - Breaking: `xlsxreport compile` reads an input file that ends in `.csv` with a comma as separator, unless `-s/--sep` is given. Before, every file was read with a tab by default.

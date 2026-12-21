@@ -25,6 +25,10 @@ class TableTemplateSections(UserDict):
             return self.data[key]
         if isinstance(key, int):
             return self.data[_get_section_name_from_position(self.data, key)]
+        raise TypeError(
+            f"Invalid section {key!r}. Use the name (text) or the index (a whole "
+            f"number) of a section, not {type(key).__name__}."
+        )
 
     def __setitem__(self, key: str, item: dict | TemplateSection) -> None:
         self.add(key, item)
@@ -52,11 +56,9 @@ class TableTemplateSections(UserDict):
 
         Args:
             section: The name or index of the section to move.
-            to: The index to move the `section` to or the name of a section to move the
-                the `section` to. If a negative position is specified it is counted from
-                the end of the dict. I.e. -1 will insert the key-value pair before the
-                last entry in the dict. If a secttion name is specified, the `section`
-                is moved before the specified section.
+            to: The name of the section to move the `section` before, or the index that
+                the `section` has afterwards. A negative index is counted from the end,
+                so -1 makes it the last section.
         """
         if isinstance(section, int):
             section_name = _get_section_name_from_position(self.data, section)
@@ -87,11 +89,9 @@ class TableTemplateSections(UserDict):
             section_name: The name of the new section.
             section: The parameters of the new section or a `TemplateSection`. The
                 template stores a copy of it.
-            to: The index to insert the new section at or the name of the section to
-                insert the new section before. If a negative position is specified it is
-                counted from the end of the dict. I.e. -1 will insert the key-value pair
-                before the last entry in the dict. If a secttion name is specified, the
-                new section is inserted before the specified section.
+            to: The name of the section to insert the new section before, or the index
+                that the new section has afterwards. A negative index is counted from
+                the end, so -1 makes it the last section.
         """
         template_section = _to_template_section(section_name, section)
         if isinstance(to, int):
@@ -102,6 +102,42 @@ class TableTemplateSections(UserDict):
             self.data = _insert_item_before_key(
                 self.data, section_name, template_section, to
             )
+
+    def duplicate(
+        self,
+        name: str | int,
+        new_name: str,
+        to: str | int | None = None,
+        **changes: Any,
+    ) -> None:
+        """Add a copy of a section under a new name, optionally with changes.
+
+        Args:
+            name: The name or index of the section to copy.
+            new_name: The name of the new section.
+            to: The name of the section to insert the copy before, or the index that the
+                copy has afterwards. A negative index is counted from the end, so -1
+                makes it the last section. If None (default), adds the copy at the end.
+            **changes: Section parameters to set in the copy. They are checked together,
+                so they can change the section category, for example `labels=['A']`.
+
+        Raises:
+            KeyError: If there is no section called `name`.
+            ValueError: If a section called `new_name` already exists, or if `to` or the
+                index of the section to copy is not valid.
+            TemplateError: If the changes would make the copy invalid. No section is
+                added.
+        """
+        if new_name in self.data:
+            raise ValueError(
+                f"A section named {new_name!r} already exists. Choose another name for "
+                "the copy, or remove the existing section first."
+            )
+        section = {**self[name].to_dict(), **changes}
+        if to is None:
+            self.add(new_name, section)
+        else:
+            self.insert(new_name, section, to)
 
     def pop(self, section: str | int, default: Any = __marker) -> TemplateSection | Any:
         """Remove the indicated section from the template and return it.
@@ -209,15 +245,16 @@ def _move_key_to_position(
 def _insert_item_at_position(
     _dict: dict[str, Any], key: str, value: Any, index: int
 ) -> dict[str, Any]:
-    """Insert the key-value pair before the specified index in the dictionary.
+    """Insert the key-value pair so that it has the specified index afterwards.
 
-    If the index is negative, it is counted from the end of the dict. I.e. -1 will
-    insert the key-value pair before the last entry in the dict.
+    A negative index is counted from the end of the new dictionary, so -1 inserts the
+    key-value pair as the last entry.
     """
-    if index < len(_dict) * -1 or index > len(_dict):
-        raise ValueError("Index out of range")
+    new_length = len(_dict) + 1
+    if index < -new_length or index >= new_length:
+        raise ValueError(f"Index {index} out of range")
 
-    index = index if index >= 0 else len(_dict) + index
+    index = index if index >= 0 else new_length + index
     keys = list(_dict)
     keys.insert(index, key)
     values = list(_dict.values())

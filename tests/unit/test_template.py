@@ -321,8 +321,8 @@ class TestTableTemplateFormats:
 
 
 class TestTableTemplateSections:
-    @pytest.mark.parametrize("to", ["section_3", 2, -1])
-    def test_insert_places_the_section_before_the_given_position(self, default_template, to):
+    @pytest.mark.parametrize("to", ["section_3", 2, -2])
+    def test_insert_places_the_section_before_a_name_or_at_an_index(self, default_template, to):
         template = TableTemplate.from_dict(default_template)
         template.sections.insert("new", {"columns": ["Column 4"]}, to)
         assert list(template.to_dict()["sections"]) == ["section_1", "section_2", "new", "section_3"]
@@ -390,6 +390,59 @@ class TestTableTemplateSections:
         template = TableTemplate.from_dict(default_template)
         template.sections.reposition(section, to)
         assert list(template.to_dict()["sections"]) == ["section_3", "section_1", "section_2"]
+
+    @pytest.mark.parametrize("to", [-3, -1, 0, 2])
+    def test_index_is_the_position_afterwards_in_insert_duplicate_and_reposition(self, default_template, to):
+        sections = TableTemplate.from_dict(default_template).sections
+        sections.remove("section_3")
+
+        inserted, duplicated, repositioned = sections.copy(), sections.copy(), sections.copy()
+        inserted.insert("new", {"columns": ["Column 4"]}, to)
+        duplicated.duplicate("section_1", "new", to)
+        repositioned.add("new", {"columns": ["Column 4"]})
+        repositioned.reposition("new", to)
+
+        assert [list(s)[to] for s in (inserted, duplicated, repositioned)] == ["new"] * 3
+
+    @pytest.mark.parametrize(
+        "name, to, expected_order",
+        [
+            ("section_3", None, ["section_1", "section_2", "section_3", "new"]),
+            (-1, "section_3", ["section_1", "section_2", "new", "section_3"]),
+        ],
+    )
+    def test_duplicate_adds_an_independent_copy_with_changes(self, default_template, name, to, expected_order):
+        template = TableTemplate.from_dict(default_template)
+        template.sections.duplicate(name, "new", to, labels=["A"], width=30)
+        template.sections["new"]["supheader_format"]["bold"] = False
+
+        assert list(template.sections) == expected_order
+        assert template.sections["new"].category is SectionCategory.LABEL_TAG
+        assert template.sections["new"] == {
+            "tag": "Intensity",
+            "log2": True,
+            "supheader_format": {"bold": False},
+            "labels": ["A"],
+            "width": 30,
+        }
+        assert template.sections["section_3"] == default_template["sections"]["section_3"]
+
+    @pytest.mark.parametrize(
+        "new_name, changes, error, match",
+        [
+            ("section_1", {}, ValueError, "'section_1' already exists"),
+            ("new", {"widht": 30}, TemplateError, "(?s)'new'.*widht"),
+        ],
+    )
+    def test_invalid_duplicate_raises_and_keeps_the_sections(self, default_template, new_name, changes, error, match):
+        template = TableTemplate.from_dict(default_template)
+        with pytest.raises(error, match=match):
+            template.sections.duplicate("section_3", new_name, **changes)
+        assert template.sections.to_dict() == default_template["sections"]
+
+    def test_section_key_that_is_neither_name_nor_index_raises_type_error(self, default_template):
+        with pytest.raises(TypeError):
+            TableTemplate.from_dict(default_template).sections[1.5]
 
     @pytest.mark.parametrize("method", ["add", "setitem", "insert"])
     def test_adding_a_template_section_stores_a_copy(self, default_template, method):
