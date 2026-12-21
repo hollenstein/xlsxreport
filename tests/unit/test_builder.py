@@ -48,6 +48,15 @@ class TestReportBuilderClose:
         assert builder.workbook is None
 
 
+class TestReportBuilderTabNames:
+    @pytest.mark.parametrize("tab_name, match", [("Data", "already used"), ("data", "already used"), ("", "empty")])
+    def test_duplicate_or_empty_tab_name_raises_value_error_when_added(self, tmp_path, table, tab_name, match):
+        builder = ReportBuilder(str(tmp_path / "report.xlsx"))
+        builder.add_table(table, "Data")
+        with pytest.raises(ValueError, match=match):
+            builder.add_table(table, tab_name)
+
+
 class TestReportBuilderBuild:
     @pytest.mark.parametrize("add_writer", [ReportBuilder.add_tab_writer, ReportBuilder.add_toc_writer])
     def test_a_failing_tab_is_named_in_the_error_and_no_file_is_written(self, tmp_path, table, add_writer):

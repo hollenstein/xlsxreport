@@ -40,6 +40,7 @@
 
 ### Fixes
 - `template.settings.get(name)` returns the default of a setting that is not set, as `template.settings[name]` does, instead of `None`. The representation of the settings now shows these defaults.
+- `ReportBuilder` raises a `ValueError` as soon as a tab is added with an empty name or with a name that differs from another tab only in upper and lower case, which Excel does not distinguish. Before, the second case failed only when the report was built, and an empty name was replaced with a default name, so its link in the table of contents did not work.
 
 ### Deprecated
 - `xlsxreport appdir` prints a deprecation notice and will be removed after 0.2.0. Use the `xlsxreport templates` commands instead. Its `-t/--templates` option now shows its own help text instead of the one of `--reveal`.

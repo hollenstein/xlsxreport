@@ -62,6 +62,12 @@ class ReportBuilder:
     Alternatively, the ReportBuilder can be used as a context manager, which will
     automatically build and close the report when the context is exited. If an
     exception is raised inside the context, no Excel file is written.
+
+    Tables and templates are not copied when they are added, but used when the report is
+    built. Changes made to them before that, also to the template that `add_table` and
+    `add_report_table` return, therefore take effect. If the same template is added for
+    two tabs, a change to it affects both tabs; add `template.copy()` to keep them
+    independent.
     """
 
     workbook: xlsxwriter.Workbook | None
@@ -70,7 +76,7 @@ class ReportBuilder:
     _tab_names: list[str]
     _tab_writers: dict[str, AbstractTabWriter]
     _toc_writers: dict[str, AbstractTocWriter]
-    _built: bool
+    _report_built: bool
 
     def __init__(self, filepath: str):
         """Initialize the ReportBuilder instance.
@@ -154,6 +160,11 @@ class ReportBuilder:
     ) -> TableTemplate:
         """Add a tab to the Excel report containing a table formatted with xlsxreport.
 
+        The table and the template are not copied, but used when the report is built, so
+        changes made to them before that take effect. If the same template is added for
+        two tabs, a change to it affects both; add `table_template.copy()` to avoid
+        this.
+
         Args:
             table: The table to be added to the tab.
             table_template: The xlsxreport table template used for compiling the table
@@ -195,6 +206,9 @@ class ReportBuilder:
         before the report is built, for example:
         `template.formats['date'] = {'num_format': 'yyyy-mm-dd'}` and
         `template.sections['all_columns']['column_format'] = {'Date': 'date'}`.
+
+        The table is not copied either, but used when the report is built, so changes
+        made to it before that take effect.
 
         Args:
             table: The table to be added to the tab.
@@ -318,11 +332,14 @@ class ReportBuilder:
             tab_name: The name of the Excel tab, must be unique and follow Excel tab
                 naming rules.
         """
-        if tab_name in self._tab_names:
-            raise ValueError(
-                f"Tab name '{tab_name}' is already used, all tab names must be unique"
-            )
         _validate_tab_name(tab_name)
+        for used_name in self._tab_names:
+            if tab_name.lower() == used_name.lower():
+                raise ValueError(
+                    f"Tab name {tab_name!r} is already used by the tab {used_name!r}. "
+                    "All tab names must be unique, and Excel does not distinguish "
+                    "between upper and lower case."
+                )
         self._tab_names.append(tab_name)
 
 
@@ -454,12 +471,15 @@ def _validate_tab_name(tab_name: str):
     """Validate the tab name according to Excel rules.
 
     Excel tab name rules:
+    - The tab name cannot be empty.
     - The symbols [ ] : * ? / \\ are not allowed in tab names
     - The tab name must be less than 32 characters.
     - The tab name cannot begin or end with an apostrophe.
     - Excel reserved tab name “History” is forbidden, also case insensitive variants
       such as “history” or “HISTORY”.
     """
+    if not tab_name:
+        raise ValueError("The tab name is empty. Give each tab a name.")
     if len(tab_name) > 31:
         raise ValueError(
             f"Tab name '{tab_name}' is too long, must be less than 32 characters"
