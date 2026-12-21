@@ -249,6 +249,19 @@ class TestEvalLabelTagSectionColumns:
         selected_columns = compiler.eval_label_tag_section_columns(columns, section_template)  # fmt: skip
         assert selected_columns == ["Tag S3", "Tag S1", "Tag S2"]
 
+    @pytest.mark.parametrize(
+        "columns, labels, expected",
+        [
+            (["Tag A", "A Tag", "Tag B"], ["A", "B"], ["Tag A", "A Tag", "Tag B"]),
+            (["Tag A", "Tag B", "A Tag", "B Tag"], ["A", "B"], ["Tag A", "A Tag", "Tag B", "B Tag"]),
+            (["Tag A", "Tag B"], ["A", "A", "B"], ["Tag A", "Tag B"]),
+        ],
+        ids=["adjacent", "interleaved", "repeated label"],
+    )
+    def test_duplicate_or_repeated_labels(self, columns, labels, expected):
+        section_template = {"tag": "Tag", "labels": labels}
+        assert compiler.eval_label_tag_section_columns(columns, section_template) == expected
+
 
 def test_eval_comparison_groups_extracts_correct_values():
     section_template = {

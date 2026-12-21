@@ -594,13 +594,14 @@ def eval_label_tag_section_columns(
         columns: A list of column names to select from.
         section_template: A dictionary containing the key "tag" and the key "labels".
             The "tag" is a regular expression pattern that is matched against the column
-            names to preselect columns. The preselected columns are then further
-            filtered by checking if any of the "labels" are a substring of the column.
+            names to preselect columns. A preselected column is kept when removing the
+            "tag" match and stripping whitespace gives a string equal to one of the
+            "labels".
 
     Returns:
-        A list of column names selected from the `columns` by matching the "tag" and
-        containing any of the "labels". The order of the returned columns is determined
-        by the order of the "labels".
+        A list of column names selected from `columns` by matching the "tag" and one of
+        the "labels". Columns are ordered by the order of "labels", and then by their
+        order in `columns`.
     """
     tag = section_template["tag"]
     selected_columns = []
@@ -608,10 +609,8 @@ def eval_label_tag_section_columns(
     labels_query = [re.sub(tag, "", c).strip(WHITESPACE_CHARS) for c in tag_columns]
     for label in section_template["labels"]:
         for column, label_query in zip(tag_columns, labels_query, strict=True):
-            if label_query == label:
+            if label_query == label and column not in selected_columns:
                 selected_columns.append(column)
-                tag_columns.remove(column)
-                labels_query.remove(label_query)
     return selected_columns
 
 
