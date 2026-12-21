@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pathlib
 import warnings
-from collections.abc import Sequence
 from typing import Annotated
 
 from cyclopts import CycloptsError, Parameter
@@ -16,7 +15,9 @@ from xlsxreport.scripts._app import (
     CommandError,
     echo,
     echo_json,
+    format_count,
     format_path,
+    handle_template_read_errors,
     resolve_template_path,
 )
 from xlsxreport.scripts._io import read_table
@@ -90,17 +91,8 @@ its column names are used.
     if sep is not None and table is None:
         raise CycloptsError(msg="--sep can only be used together with --table.")
     template_path = resolve_template_path(template)
-    try:
+    with handle_template_read_errors(template_path):
         issues = check_template(template_path)
-    except UnicodeDecodeError as error:
-        raise CommandError(
-            f"The template {format_path(template_path)} is not a text file with UTF-8 "
-            "encoding. Save it with UTF-8 encoding first."
-        ) from error
-    except OSError as error:
-        raise CommandError(
-            f"The template {format_path(template_path)} could not be read: {error}"
-        ) from error
     has_errors = any(issue.level is IssueLevel.ERROR for issue in issues)
 
     table_match = None
@@ -161,9 +153,9 @@ def _echo_issues(template_path: str, issues: list[TemplateIssue]) -> None:
 
     errors = [issue for issue in issues if issue.level is IssueLevel.ERROR]
     if errors:
-        echo(f"Template has {_count(errors, 'error')}, it cannot be used.")
+        echo(f"Template has {format_count(len(errors), 'error')}, it cannot be used.")
     elif issues:
-        echo(f"Template has {_count(issues, 'warning')}.")
+        echo(f"Template has {format_count(len(issues), 'warning')}.")
     else:
         echo("Template is valid for Excel report generation.")
 
@@ -176,7 +168,7 @@ def _echo_table_match(
     for message in match_warnings:
         _echo_issue(IssueLevel.WARNING, "table", message)
     for section in table_match.sections:
-        echo(f"Section {section.name}: {_count(section.matched, 'column')}")
+        echo(f"Section {section.name}: {format_count(len(section.matched), 'column')}")
         for column in section.matched:
             echo(f"  {column.name} -> {column.header}")
         for column in section.unmatched:
@@ -184,7 +176,7 @@ def _echo_table_match(
             suggestion = f" (did you mean {similar}?)" if similar else ""
             echo(f"  Not in the table: {column.name}{suggestion}")
     unused_columns = table_match.unused_columns
-    echo(f"Not in any section: {_count(unused_columns, 'table column')}")
+    echo(f"Not in any section: {format_count(len(unused_columns), 'table column')}")
     for name in unused_columns:
         echo(f"  {name}")
 
@@ -197,7 +189,3 @@ def _echo_issue(level: IssueLevel, location: str, message: str) -> None:
         (location, PATH_STYLE),
         f": {message}",
     )
-
-
-def _count(items: Sequence[object], noun: str) -> str:
-    return f"{len(items)} {noun}{'' if len(items) == 1 else 's'}"

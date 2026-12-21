@@ -3,7 +3,9 @@ from __future__ import annotations
 import datetime
 import io
 import json
+import os
 import shutil
+import stat
 import subprocess
 import sys
 from collections.abc import Callable
@@ -92,7 +94,7 @@ class TestCompileCommand:
     @pytest.mark.parametrize(
         "outfile, exit_code, message",
         [
-            ("missing/custom.xlsx", 1, "Output directory does not exist"),
+            ("missing/custom.xlsx", 2, "Output directory does not exist"),
             ("missing/", 2, "is a directory"),
             (".", 2, "is a directory"),
         ],
@@ -149,10 +151,72 @@ class TestCompileCommand:
     def test_no_report_file_is_written_when_writing_the_report_fails(self, run_cli, tmp_path):
         long_table = tmp_path / "table.tsv"
         pd.DataFrame({"Protein ID": ["a" * 32_768]}).to_csv(long_table, sep="\t", index=False)
-        with pytest.raises(ValueError) as exc_info:
-            run_cli("compile", long_table, TEMPLATE)
-        assert any("'Report'" in note for note in exc_info.value.__notes__)
+        result = run_cli("compile", long_table, TEMPLATE)
+        assert result.exit_code == 1
+        assert "'Report'" in result.stderr
         assert not (tmp_path / "table.report.xlsx").exists()
+
+    def test_file_create_error_exits_with_1(self, run_cli, table, tmp_path):
+        report = tmp_path / "readonly.xlsx"
+        report.write_bytes(b"existing")
+        report.chmod(stat.S_IREAD)
+        try:
+            if sys.platform != "win32" and os.geteuid() == 0:
+                pytest.skip("root ignores read-only file permissions")
+            result = run_cli("compile", table, TEMPLATE, "-o", report)
+            assert result.exit_code == 1
+            assert "readonly.xlsx" in result.stderr
+            assert "Excel" in result.stderr
+            assert report.read_bytes() == b"existing"
+        finally:
+            report.chmod(stat.S_IREAD | stat.S_IWRITE)
+
+    def test_template_that_is_not_utf8_exits_with_1(self, run_cli, table, tmp_path):
+        binary_template = tmp_path / "binary.yaml"
+        binary_template.write_bytes(b"\xff\xfe")
+        result = run_cli("compile", table, binary_template)
+        assert result.exit_code == 1
+        assert "binary.yaml" in result.stderr
+
+    def test_nrows_writes_only_first_rows_to_preview_file(self, run_cli, table):
+        existing_report = table.parent / "table.report.xlsx"
+        existing_report.write_bytes(b"existing")
+        result = run_cli("compile", table, TEMPLATE, "--nrows", "2")
+        assert result.exit_code == 0, result.stderr
+        assert existing_report.read_bytes() == b"existing"
+        preview = table.parent / "table.preview.xlsx"
+        with open(preview, "rb") as file:
+            workbook = openpyxl.load_workbook(file)
+        assert workbook["Report"].max_row == 4
+
+    def test_nrows_with_outfile_writes_to_given_path(self, run_cli, table, tmp_path):
+        outfile = tmp_path / "custom.xlsx"
+        result = run_cli("compile", table, TEMPLATE, "--nrows", "2", "-o", outfile)
+        assert result.exit_code == 0, result.stderr
+        assert outfile.exists()
+        assert not (table.parent / "table.preview.xlsx").exists()
+
+    @pytest.mark.parametrize("nrows", ["0", "-1"])
+    def test_nrows_rejects_non_positive_values(self, run_cli, table, nrows):
+        result = run_cli("compile", table, TEMPLATE, "--nrows", nrows)
+        assert result.exit_code == 2
+
+    def test_prints_summary_line_matching_table_and_template(self, run_cli, tmp_path):
+        small_table = tmp_path / "small.csv"
+        small_table.write_text("Protein ID,Intensity A,Extra\np1,1,2\n", encoding="utf-8")
+        small_template = tmp_path / "small.yaml"
+        small_template.write_text(
+            "sections:\n"
+            "  ids: {columns: [Protein ID, Missing]}\n"
+            "  values: {tag: ^Intensity}\n"
+            "  empty: {columns: [Gone1, Gone2]}\n",
+            encoding="utf-8",
+        )
+        result = run_cli("compile", small_table, small_template)
+        assert result.exit_code == 0, result.stderr
+        assert (
+            "Matched 2 sections with 2 columns. Not found: 3 template columns. Not in any section: 1 table column."
+        ) in result.stdout
 
     def test_finds_template_by_name_in_the_appdir(self, run_cli, table, appdir, monkeypatch):
         appdir.mkdir()

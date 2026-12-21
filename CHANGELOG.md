@@ -14,6 +14,8 @@
 - `xlsxreport inspect TABLE` shows the name, data type and missing values of each column of a table, without showing the values of the table. With `--json`, it prints them as JSON.
 - `xlsxreport validate TEMPLATE --table TABLE` also shows how the template fits a table: the columns that each section writes with their headers, the template columns that the table doesn't have (with similar column names as suggestions), and the table columns that no section uses. Only the column names of the table are read. A template that matches no column gives a warning.
 - `xlsxreport validate --json` prints the errors and warnings of the template, and the match with the table, as JSON.
+- `xlsxreport compile --nrows N` compiles a quick preview from the first `N` rows. Without `-o`, the preview is written to `<name>.preview.xlsx` instead of `<name>.report.xlsx`.
+- `xlsxreport compile` prints a one-line summary of matched sections, matched columns, missing template columns, and unused table columns after writing the report.
 - `xlsxreport --version` prints the installed version.
 - `TemplateSection` can be edited like a dictionary: `del`, `pop`, `setdefault`, `update`, `keys`, `len` and iteration work. Each change is checked, and an invalid change raises a `TemplateError` and leaves the section unchanged. `update` checks all its changes together, so one call can change the kind of a section and set parameters that only the new kind allows.
 - `TableTemplate.copy()` and `TemplateSection.copy()` return a copy that is independent of the original.
@@ -49,6 +51,8 @@
 - `xlsxreport` without a subcommand now prints help and exits with 0 instead of 2.
 - `xlsxreport appdir` and `xlsxreport compile --outpath` are hidden from `--help`.
 - Every `xlsxreport compile -o` that names a directory now exits with 2, including non-existent paths ending in `/` or `\`.
+- `xlsxreport compile` exits with 2 instead of 1 when the output directory does not exist.
+- `xlsxreport compile` exits with 1 and prints a readable message instead of a traceback for an unreadable table (such as an empty file or an Excel file), a template file that is not UTF-8 text, content Excel cannot hold, or a locked or unwritable report file.
 - On Windows, wildcards (`*`), `~` and `%VAR%` in CLI arguments are no longer expanded by the program.
 
 ### Fixes

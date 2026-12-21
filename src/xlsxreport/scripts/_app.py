@@ -8,6 +8,8 @@ import os
 import pathlib
 import subprocess
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from enum import Enum
 
 from cyclopts import App, CycloptsError, Parameter
@@ -65,6 +67,11 @@ def format_path(path: str | pathlib.Path) -> str:
     return pathlib.Path(path).as_posix()
 
 
+def format_count(count: int, noun: str) -> str:
+    """Format a non-negative integer count with a singular or plural noun."""
+    return f"{count} {noun}{'' if count == 1 else 's'}"
+
+
 def resolve_template_path(template: str) -> str:
     """Resolve a template path or filename, raising `CycloptsError` if not found.
 
@@ -83,6 +90,29 @@ def resolve_template_path(template: str) -> str:
     except FileNotFoundError as error:
         raise CycloptsError(
             msg=f"Invalid value for 'TEMPLATE': {format_path(template)} does not exist."
+        ) from error
+
+
+@contextmanager
+def handle_template_read_errors(path: str | pathlib.Path) -> Iterator[None]:
+    """Turn template file read errors into a `CommandError`.
+
+    Args:
+        path: Path to the template file being read.
+
+    Raises:
+        CommandError: If reading the template raises `UnicodeDecodeError` or `OSError`.
+    """
+    try:
+        yield
+    except UnicodeDecodeError as error:
+        raise CommandError(
+            f"The template {format_path(path)} is not a text file with UTF-8 "
+            "encoding. Save it with UTF-8 encoding first."
+        ) from error
+    except OSError as error:
+        raise CommandError(
+            f"The template {format_path(path)} could not be read: {error}"
         ) from error
 
 
