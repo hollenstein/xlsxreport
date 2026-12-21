@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 import xlsxreport.compiler as compiler
-from xlsxreport.exceptions import TemplateWarning
+from xlsxreport.exceptions import TemplateError, TemplateWarning
 from xlsxreport.template import TableTemplate, TemplateSection
 
 
@@ -916,6 +916,24 @@ class TestPrepareCompiledSections:
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             compiler.prepare_compiled_sections(template, table)
+
+    def test_invalid_nested_edits_raise_one_template_error_naming_each_path(self, table_template, example_table):
+        table_template.sections["Standard section 1"]["columns"].append(1)
+        table_template.sections["Label tag section 1"]["labels"].append(2)
+        with pytest.raises(TemplateError) as excinfo:
+            compiler.prepare_compiled_sections(table_template, example_table)
+        assert "sections.Standard section 1.columns.3" in str(excinfo.value)
+        assert "sections.Label tag section 1.labels.1" in str(excinfo.value)
+
+    def test_warnings_of_the_template_check_are_not_repeated(self):
+        with pytest.warns(TemplateWarning):
+            template = TableTemplate(
+                sections={"S1": {"columns": ["A"], "header_format": {"not_a_property": 1}}},
+                formats={"unused": {"not_a_property": 1}},
+            )
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            compiler.prepare_compiled_sections(template, pd.DataFrame({"A": [1]}))
 
 
 class TestCompileSection:

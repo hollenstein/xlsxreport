@@ -8,6 +8,7 @@ from xlsxwriter import Workbook as Workbook
 
 import xlsxreport.compiler as compiler
 import xlsxreport.writer as writer
+from xlsxreport.exceptions import TemplateWarning
 
 
 class ExcelWriteReadTestManager:
@@ -453,8 +454,8 @@ class TestSectionWriter_GetXlsxFormat:
         xlsx_format_2 = self.writer.get_xlsx_format(self.format_description)
         assert xlsx_format_1 is xlsx_format_2
 
-    def test_creating_an_invalid_format_raises_error(self):
-        with pytest.warns(UserWarning):
+    def test_an_invalid_format_warns(self):
+        with pytest.warns(TemplateWarning):
             self.writer.get_xlsx_format({"invalid_key": True})
 
 

@@ -17,6 +17,9 @@ from xlsxreport.exceptions import TemplateWarning
 from xlsxreport.schemas import DEFAULT_SETTINGS
 from xlsxreport.template import SectionCategory
 from xlsxreport.validate import (
+    IssueLevel,
+    check_template_document,
+    raise_template_issues,
     undefined_conditional_format_names,
     undefined_format_names,
 )
@@ -331,7 +334,9 @@ def prepare_compiled_sections(
 ) -> list[CompiledSection]:
     """Compile table sections from a table template and a table.
 
-    First the table sections are compiled from the template and the table. If the
+    First the whole template is checked, because changes inside a nested value, such as
+    `section["columns"].append(1)`, are not checked when they are made. Then the table
+    sections are compiled from the template and the table. If the
     "append_remaining_columns" setting is True, the remaining columns are compiled into
     a section that is appended to the list of compiled table sections. Duplicate columns
     are removed from the table sections if the "remove_duplicate_columns" setting is
@@ -354,10 +359,12 @@ def prepare_compiled_sections(
         A list of compiled table sections that contain at least one column.
 
     Raises:
+        TemplateError: If the template has errors. The message lists all of them.
         TypeError: If a column name of the table is not a string.
         TypeError: If a selected column contains datetimes with a timezone, which
             Excel can't store. Columns that no section selects are not checked.
     """
+    _raise_template_errors(table_template)
     _check_column_names(table)
     _warn_unwritten_index(table)
     _warn_undefined_formats(table_template)
@@ -1046,6 +1053,24 @@ def _join_names(names: Sequence, limit: int = 5) -> str:
     if len(names) > limit:
         joined += f" and {len(names) - limit:,} more"
     return joined
+
+
+def _raise_template_errors(table_template: TableTemplate) -> None:
+    """Raise one `TemplateError` for all errors of the template.
+
+    Warnings are left out, because they were emitted when the template was created.
+    """
+    document = {
+        "sections": {
+            name: section.to_dict() for name, section in table_template.sections.items()
+        },
+        "formats": table_template.formats,
+        "conditional_formats": table_template.conditional_formats,
+        "settings": table_template.settings,
+    }
+    issues = check_template_document(document, undefined_formats=False)
+    errors = [issue for issue in issues if issue.level is IssueLevel.ERROR]
+    raise_template_issues(errors, "The template")
 
 
 def _warn_undefined_formats(table_template: TableTemplate) -> None:

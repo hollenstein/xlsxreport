@@ -14,6 +14,7 @@ import xlsxwriter.format  # type: ignore
 import xlsxwriter.worksheet  # type: ignore
 from xlsxwriter.utility import xl_col_to_name, xl_rowcol_to_cell  # type: ignore
 
+from xlsxreport.exceptions import TemplateWarning
 from xlsxreport.schemas import DEFAULT_SETTINGS
 
 EXCEL_MAX_ROWS = 1_048_576
@@ -249,7 +250,7 @@ class SectionWriter:
             except AttributeError:
                 warnings.warn(
                     f"Invalid xlsxwriter format description: {format_description}",
-                    UserWarning,
+                    TemplateWarning,
                     stacklevel=2,
                 )
                 xlsx_format = self.workbook.add_format({})

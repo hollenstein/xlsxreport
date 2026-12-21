@@ -155,6 +155,16 @@ class TestCheckTemplate:
                 "not accepted by xlsxwriter",
             ),
             (
+                {"sections": {"A": {"columns": ["a"], "header_format": {"not_a_property": 1}}}},
+                ("sections", "A", "header_format"),
+                "not accepted by xlsxwriter",
+            ),
+            (
+                {"sections": {"A": {"tag": "a", "supheader_format": {"not_a_property": 1}}}},
+                ("sections", "A", "supheader_format"),
+                "not accepted by xlsxwriter",
+            ),
+            (
                 {"formats": {"bad": {1: "red"}}},
                 ("formats", "bad"),
                 "not accepted by xlsxwriter",

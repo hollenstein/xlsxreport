@@ -157,6 +157,15 @@ class TestTableTemplate:
             warnings.simplefilter("error")
             build_template(tmp_path, constructor, document)
 
+    def test_invalid_header_format_warns_once_on_load_and_not_on_a_later_assignment(self):
+        document = {"sections": {"A": {"columns": ["a"], "header_format": {"not_a_property": 1}}}}
+        with pytest.warns(TemplateWarning, match=r"sections\.A\.header_format") as record:
+            template = TableTemplate.from_dict(document)
+        assert len(record) == 1
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            template.sections["A"]["width"] = 30
+
     def test_copy_shares_nothing_with_the_original_and_emits_no_warnings(self, default_template):
         default_template["formats"]["odd"] = {"no_such_property": 1}
         with pytest.warns(TemplateWarning):

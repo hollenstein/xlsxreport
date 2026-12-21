@@ -189,13 +189,16 @@ def check_template_document(
             issues.extend(
                 _undefined_format_issues(name, section, formats, conditional_formats)
             )
+    issues.extend(_section_header_format_issues(sections))
     return issues
 
 
 def check_section(section: Any) -> list[TemplateIssue]:
     """Check the parameters of one template section.
 
-    Format names are not checked, because a section alone has no formats.
+    Format names are not checked, because a section alone has no formats. Whether
+    xlsxwriter accepts `header_format` and `supheader_format` is only checked by
+    `check_template_document`, so that editing a section does not repeat the warning.
 
     Args:
         section: The parameters of a template section, usually a mapping.
@@ -613,7 +616,27 @@ def _undefined_format_issues(
     return issues
 
 
-def _invalid_format_names(formats: Mapping) -> list[Hashable]:
+def _section_header_format_issues(sections: Mapping) -> list[TemplateIssue]:
+    """Warn about header formats of sections that xlsxwriter does not accept."""
+    descriptions = {
+        ("sections", name, param): section[param]
+        for name, section in sections.items()
+        if isinstance(section, Mapping)
+        for param in ("header_format", "supheader_format")
+        if isinstance(section.get(param), Mapping)
+    }
+    return [
+        TemplateIssue(
+            IssueLevel.WARNING,
+            path,
+            f"Parameter {path[-1]!r} is not accepted by xlsxwriter, so it may not be "
+            "applied as written.",
+        )
+        for path in _invalid_format_names(descriptions)
+    ]
+
+
+def _invalid_format_names[Name: Hashable](formats: Mapping[Name, Any]) -> list[Name]:
     """Return the names of the format descriptions that xlsxwriter rejects."""
     workbook = xlsxwriter.Workbook()
     invalid = []
