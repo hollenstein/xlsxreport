@@ -781,6 +781,26 @@ class TestPrepareCompiledSections:
         assert [s.hide_section for s in compiled_sections] == expected
 
     @pytest.mark.parametrize(
+        "section, expected",
+        [
+            ({"columns": ["P a vs b", "Q a vs b"]}, [[50, 50]]),
+            ({"columns": ["P a vs b", "Q a vs b"], "min_section_width": 150}, [[75, 75]]),
+            ({"columns": ["P a vs b", "Q a vs b"], "min_section_width": 80}, [[50, 50]]),
+            ({"columns": ["Earlier", "P a vs b"], "min_section_width": 150}, [[150]]),
+            ({"tag": "^P", "min_section_width": 150}, [[75, 75]]),
+            ({"tag": "^P", "labels": ["a vs b"], "min_section_width": 150}, [[150]]),
+            ({"tag": " vs ", "columns": ["P", "Q"], "min_section_width": 90}, [[50, 50], [90]]),
+        ],
+    )
+    def test_min_section_width_widens_the_remaining_columns_of_narrow_sections(self, section, expected):
+        template = TableTemplate(
+            sections={"First": {"columns": ["Earlier"]}, "S": section}, settings={"column_width": 50}
+        )
+        table = pd.DataFrame(columns=["Earlier", "P a vs b", "Q a vs b", "P a vs c"])
+        compiled_sections = compiler.prepare_compiled_sections(template, table)
+        assert [list(s.column_widths.values()) for s in compiled_sections] == [[50], *expected]
+
+    @pytest.mark.parametrize(
         "border, remove_duplicates, earlier_columns, expected_borders",
         [
             (True, True, ["A", "D"], {"B": (2, None), "C": (None, 2)}),

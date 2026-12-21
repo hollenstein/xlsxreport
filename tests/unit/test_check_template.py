@@ -86,6 +86,11 @@ class TestCheckTemplate:
                 "must be of boolean type",
             ),
             (
+                {"sections": {"A": {"columns": ["a"], "min_section_width": -1}}},
+                ("sections", "A", "min_section_width"),
+                "min value is 0",
+            ),
+            (
                 {"sections": {"A": {"columns": ["a"], "log2": True}}},
                 ("sections", "A", "log2"),
                 "not allowed in a standard section",

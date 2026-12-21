@@ -73,7 +73,9 @@ class CompiledSection:
 
     Note that the `data` DataFrame must not contain any NaN values. If `border` is True,
     `prepare_compiled_sections` adds a border to the left of the first and to the right
-    of the last column, to their formats and header formats.
+    of the last column, to their formats and header formats. If the columns together are
+    narrower than `min_section_width` (in pixels), `prepare_compiled_sections` widens
+    them.
     """
 
     data: pd.DataFrame
@@ -87,6 +89,7 @@ class CompiledSection:
     section_conditional_format: dict = field(default_factory=dict)
     hide_section: bool = False
     border: bool = False
+    min_section_width: float = 0
 
     def __post_init__(self):
         nan_columns = self.data.columns[self.data.isnull().any()].tolist()
@@ -158,6 +161,7 @@ class StandardSectionCompiler:
             section_conditional_format=section_conditional_format,
             hide_section=hide_section,
             border=section_template.get("border", False),
+            min_section_width=section_template.get("min_section_width", 0),
         )
         return [compiled_section]
 
@@ -215,6 +219,7 @@ class TagSectionCompiler:
             section_conditional_format=section_conditional_format,
             hide_section=hide_section,
             border=section_template.get("border", False),
+            min_section_width=section_template.get("min_section_width", 0),
         )
         return [compiled_section]
 
@@ -272,6 +277,7 @@ class LabelTagSectionCompiler:
             section_conditional_format=section_conditional_format,
             hide_section=hide_section,
             border=section_template.get("border", False),
+            min_section_width=section_template.get("min_section_width", 0),
         )
         return [compiled_section]
 
@@ -341,8 +347,10 @@ def prepare_compiled_sections(
     a section that is appended to the list of compiled table sections. Duplicate columns
     are removed from the table sections if the "remove_duplicate_columns" setting is
     True. Then, table sections without columns are removed from the list of table
-    sections. Sections with columns but without rows are kept. Finally, the borders of
-    sections with "border" are added to their first and last remaining column.
+    sections. Sections with columns but without rows are kept. Finally, the remaining
+    columns of sections that are narrower than their "min_section_width" are widened,
+    and the borders of sections with "border" are added to their first and last
+    remaining column.
 
     Emits a `TemplateWarning` for each undefined format or conditional format name
     referenced by a template section, if no template section matches any column in
@@ -394,6 +402,7 @@ def prepare_compiled_sections(
         prune_compiled_sections(compiled_sections)
     compiled_sections = remove_empty_compiled_sections(compiled_sections)
     _warn_unclear_headers(compiled_sections)
+    widen_narrow_sections(compiled_sections)
     add_section_borders(compiled_sections)
     return compiled_sections
 
@@ -479,6 +488,21 @@ def remove_empty_compiled_sections(
     Sections with columns but without rows are kept, so that their headers are written.
     """
     return [section for section in compiled_sections if section.data.shape[1] > 0]
+
+
+def widen_narrow_sections(compiled_sections: Iterable[CompiledSection]) -> None:
+    """Widen the columns of table sections narrower than their `min_section_width`.
+
+    All columns of such a section get the same width, so that their total is the
+    minimum. Sections that are wide enough and sections without columns are not changed.
+    """
+    for section in compiled_sections:
+        columns = section.data.columns
+        total_width = sum(section.column_widths[col] for col in columns)
+        if len(columns) == 0 or total_width >= section.min_section_width:
+            continue
+        width = section.min_section_width / len(columns)
+        section.column_widths = dict.fromkeys(columns, width)
 
 
 def add_section_borders(compiled_sections: Iterable[CompiledSection]) -> None:

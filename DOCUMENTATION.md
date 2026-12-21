@@ -283,6 +283,10 @@ Allows to specify additional formatting properties that are applied to the super
 Defines the column widths in pixels. The width is applied to all columns in the `section` and overwrites the default column width that is defined in the `settings` area of the table template.
   - Type: `float`
 
+- `min_section_width`<br>
+Defines the minimum total width of the `section` in pixels, for example to make room for a long supheader above only a few columns. If the columns of the section are narrower in total, they are widened equally until the section has this width. Wider sections are not changed. Only the columns that are written in the section count, not duplicate columns that were removed because an earlier section contains them. In a `comparison template section`, the minimum applies to each comparison group separately.
+  - Type: `float`, at least `0`
+
 - `border`<br>
 If set to True, a thick border line is added to the left and right side of the section.
   - Type: `boolean`
