@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import dataclasses
+import json
 import os
 import pathlib
 import subprocess
 import sys
+from enum import Enum
 
 from cyclopts import App, Parameter
 
@@ -43,6 +46,18 @@ def echo(*parts: str | tuple[str, str], err: bool = False) -> None:
         else:
             console.out(part, highlight=False, end="")
     console.out("", highlight=False)
+
+
+def echo_json(data: object) -> None:
+    """Write data as JSON to stdout.
+
+    Dataclasses become objects with their field names as keys, and enums become their
+    values. Other values that JSON has no type for, such as dates, become text.
+
+    Args:
+        data: The data to write, which can contain dataclasses at any level.
+    """
+    print(json.dumps(data, default=_to_json_type, indent=2))
 
 
 def format_path(path: str | pathlib.Path) -> str:
@@ -111,3 +126,11 @@ def open_path(path: str | pathlib.Path) -> None:
             raise OSError(f"Failed to open {format_path(path)}: {error}") from error
     else:
         subprocess.Popen(["xdg-open", str(path)])
+
+
+def _to_json_type(value: object) -> object:
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return dataclasses.asdict(value)
+    if isinstance(value, Enum):
+        return value.value
+    return str(value)

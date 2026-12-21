@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import datetime
 import io
+import json
 import shutil
 import subprocess
 import sys
@@ -16,6 +18,7 @@ import xlsxreport
 import xlsxreport.appdir
 from xlsxreport.scripts import _app
 from xlsxreport.scripts.cli import main
+from xlsxreport.validate import IssueLevel, TemplateIssue
 
 TESTDATA = Path(__file__).parent / "testdata"
 TABLE = TESTDATA / "table.tsv"
@@ -190,6 +193,77 @@ class TestValidateCommand:
         assert "used 'groups' for 'sections'" in result.stdout
 
 
+class TestInspectCommand:
+    @pytest.fixture()
+    def small_table(self, tmp_path: Path) -> Path:
+        path = tmp_path / "small.tsv"
+        path.write_text("Protein ID\tScore\nsecret\t1.5\nsecret\t\n", encoding="utf-8")
+        return path
+
+    def test_lists_columns_without_cell_values(self, run_cli, small_table):
+        result = run_cli("inspect", small_table)
+        assert result.exit_code == 0, result.stderr
+        protein_line, score_line = result.stdout.splitlines()[-2:]
+        assert protein_line.split()[1:] == ["no", "Protein", "ID"]
+        assert score_line.split() == ["float64", "yes", "Score"]
+        assert "secret" not in result.stdout
+
+    def test_json_holds_only_the_columns(self, run_cli, small_table):
+        result = run_cli("inspect", small_table, "--json")
+        assert result.exit_code == 0, result.stderr
+        output = json.loads(result.stdout)
+        assert list(output) == ["columns"]
+        assert [list(column) for column in output["columns"]] == [["name", "dtype", "has_missing"]] * 2
+        assert output["columns"][1] == {"name": "Score", "dtype": "float64", "has_missing": True}
+        assert "secret" not in result.stdout
+
+    @pytest.mark.parametrize(
+        "filename, content, options",
+        [
+            ("table.csv", "a,b\n1,2\n", []),
+            ("table.CSV", "a,b\n1,2\n", []),
+            ("table.txt", "a\tb\n1\t2\n", []),
+            ("table.csv", "a;b\n1;2\n", ["--sep", ";"]),
+            ("table.txt", "a, b\n1, 2\n", ["-s", ", "]),
+        ],
+    )
+    def test_separator_depends_on_file_extension_unless_sep_is_given(
+        self, run_cli, tmp_path, filename, content, options
+    ):
+        table = tmp_path / filename
+        table.write_text(content, encoding="utf-8")
+        result = run_cli("inspect", table, "--json", *options)
+        assert result.exit_code == 0, result.stderr
+        assert [column["name"] for column in json.loads(result.stdout)["columns"]] == ["a", "b"]
+
+    @pytest.mark.parametrize(
+        "filename, content, message",
+        [
+            ("empty.tsv", b"", "is empty"),
+            ("excel.xlsx", b"PK\x03\x04\x9c", "UTF-8"),
+            ("ragged.tsv", b"a\tb\n1\t2\n1\t2\t3\n", "--sep"),
+            ("broken.zip", b"not a zip file", "could not be read"),
+        ],
+    )
+    def test_unreadable_table_exits_with_1(self, run_cli, tmp_path, filename, content, message):
+        (tmp_path / filename).write_bytes(content)
+        result = run_cli("inspect", tmp_path / filename, "--json")
+        assert result.exit_code == 1
+        assert result.stdout == ""
+        assert filename in result.stderr
+        assert message in result.stderr
+
+    @pytest.mark.parametrize("name", ["missing.tsv", "."])
+    def test_missing_table_or_directory_exits_with_2(self, run_cli, tmp_path, name):
+        assert run_cli("inspect", tmp_path / name).exit_code == 2
+
+    @pytest.mark.parametrize("sep", ["", "\n", "((("])
+    def test_unusable_separator_exits_with_2(self, run_cli, small_table, sep):
+        result = run_cli("inspect", small_table, "--sep", sep)
+        assert result.exit_code == 2
+        assert "--sep" in result.stderr
+
+
 class TestAppdirCommand:
     def test_prints_the_appdir(self, run_cli, appdir):
         appdir.mkdir()
@@ -303,6 +377,7 @@ class TestCliSharedBehavior:
             ["--help"],
             ["-h"],
             ["compile", "--help"],
+            ["inspect", "--help"],
             ["validate", "--help"],
             ["templates", "--help"],
             ["templates", "list", "--help"],
@@ -340,6 +415,13 @@ class TestCliSharedBehavior:
         lines = result.stderr.splitlines()
         assert len(lines) == 1
         assert lines[0].startswith("Error: ")
+
+    def test_echo_json_writes_dataclasses_with_enums_and_dates(self, capsys):
+        issue = TemplateIssue(IssueLevel.ERROR, ("formats", 1, datetime.date(2026, 1, 2)), "wrong")
+        _app.echo_json({"issues": [issue]})
+        assert json.loads(capsys.readouterr().out) == {
+            "issues": [{"level": "error", "path": ["formats", 1, "2026-01-02"], "message": "wrong"}]
+        }
 
     def test_path_with_brackets_is_printed_literally(self, run_cli, tmp_path):
         template = Path(shutil.copy(TEMPLATE, tmp_path / "t[b].yaml"))

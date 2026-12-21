@@ -121,7 +121,7 @@ For more information about the **command line interface**, you can run the follo
 xlsxreport --help
 ```
 
-To get help for a specific command (`compile`, `templates`, or `validate`), you can run:
+To get help for a specific command (`compile`, `inspect`, `templates`, or `validate`), you can run:
 
 ```shell
 xlsxreport <command> --help
