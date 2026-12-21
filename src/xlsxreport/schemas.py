@@ -51,6 +51,7 @@ OPTIONAL_SECTION_PARAMS: dict[str, dict] = {
     "supheader_format": {"type": "dict"},
     "width": {"type": "float"},
     "border": {"type": "boolean", "default": False},
+    "hidden": {"type": "boolean", "default": False},
 }
 
 

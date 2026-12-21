@@ -288,6 +288,11 @@ If set to True, a thick border line is added to the left and right side of the s
   - Type: `boolean`
   - Default: `False`
 
+- `hidden`<br>
+If set to True, the columns of the section are written to the Excel sheet, but they are grouped and hidden. Click the expand button (`+`) above the column after the section to show them. Adjacent hidden sections form one group in Excel, with a single expand button above the column after the last of them, so they cannot be expanded or collapsed separately. This also applies to the hidden comparison groups of a `comparison template section`, and to a hidden section at the end of the sheet that is followed by the columns added with `append_remaining_columns`.
+  - Type: `boolean`
+  - Default: `False`
+
 
 ## The `formats` area of the table template
 

@@ -16,6 +16,7 @@
 - `TableTemplate.copy()` and `TemplateSection.copy()` return a copy that is independent of the original.
 - `template.sections.duplicate(name, new_name, to=None, **changes)` adds a copy of a section under a new name, by default at the end, and sets the given parameters in the copy, for example `template.sections.duplicate("Intensity", "LFQ", tag="LFQ intensity")`.
 - `xlsxreport.write_report(table, template, path, tab_name="Report")` writes a single formatted Excel tab without a table of contents from a `TableTemplate`, a template file path, or a template name resolved like in the CLI. `xlsxreport compile` now uses it too.
+- The section parameter `hidden` groups and hides the columns of a section in the Excel sheet. Adjacent hidden sections form one group with one expand button. The parameter `hide_section`, which older versions used for this, is still not allowed, but its error now points to `hidden`.
 
 ### Changed
 - The warnings about undefined format names and about no matching template section are now `TemplateWarning`s. They are still `UserWarning`s, so existing warning filters keep working.

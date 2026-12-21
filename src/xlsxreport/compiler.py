@@ -145,7 +145,7 @@ class StandardSectionCompiler:
         section_conditional_format = eval_section_conditional_format(
             section_template, self.conditional_formats
         )
-        hide_section = section_template.get("hide_section", False)
+        hide_section = section_template.get("hidden", False)
         compiled_section = CompiledSection(
             data=data,
             column_formats=col_formats,
@@ -202,7 +202,7 @@ class TagSectionCompiler:
         section_conditional_format = eval_section_conditional_format(
             section_template, self.conditional_formats
         )
-        hide_section = section_template.get("hide_section", False)
+        hide_section = section_template.get("hidden", False)
         compiled_section = CompiledSection(
             data=data,
             column_formats=col_formats,
@@ -259,7 +259,7 @@ class LabelTagSectionCompiler:
         section_conditional_format = eval_section_conditional_format(
             section_template, self.conditional_formats
         )
-        hide_section = section_template.get("hide_section", False)
+        hide_section = section_template.get("hidden", False)
         compiled_section = CompiledSection(
             data=data,
             column_formats=col_formats,
@@ -447,7 +447,7 @@ def compile_remaining_column_section(
     section_compiler = StandardSectionCompiler(table_template)
     section_template = {
         "columns": selected_cols,
-        "hide_section": True,
+        "hidden": True,
     }
     section = section_compiler.compile(section_template, table)[0]
     section.column_formats = {

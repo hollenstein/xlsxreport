@@ -766,6 +766,21 @@ class TestPrepareCompiledSections:
         assert template.formats == {}
 
     @pytest.mark.parametrize(
+        "section, expected",
+        [
+            ({"columns": ["P a vs b"]}, [False]),
+            ({"columns": ["P a vs b"], "hidden": True}, [True]),
+            ({"tag": "^P", "hidden": True}, [True]),
+            ({"tag": "^P", "labels": ["a vs b"], "hidden": True}, [True]),
+            ({"tag": " vs ", "columns": ["P"], "hidden": True}, [True, True]),
+        ],
+    )
+    def test_hidden_hides_every_compiled_section(self, section, expected):
+        table = pd.DataFrame(columns=["P a vs b", "P a vs c"])
+        compiled_sections = compiler.prepare_compiled_sections(TableTemplate(sections={"S": section}), table)
+        assert [s.hide_section for s in compiled_sections] == expected
+
+    @pytest.mark.parametrize(
         "border, remove_duplicates, earlier_columns, expected_borders",
         [
             (True, True, ["A", "D"], {"B": (2, None), "C": (None, 2)}),

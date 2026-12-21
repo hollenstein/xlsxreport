@@ -239,6 +239,9 @@ def check_section(section: Any) -> list[TemplateIssue]:
             continue
         if param in _ALL_SECTION_PARAMS:
             message = f"Parameter {param!r} is not allowed in {kind}."
+        elif param in _RENAMED_SECTION_PARAMS:
+            new_param = _RENAMED_SECTION_PARAMS[param]
+            message = f"Unknown parameter {param!r}. Use {new_param!r} instead."
         else:
             message = f"Unknown parameter {param!r}.{_suggest_name(param, schema)}"
         issues.append(TemplateIssue(IssueLevel.ERROR, (param,), message))
@@ -395,6 +398,7 @@ def _flatten_cerberus_errors(errors: dict, field: tuple = ()):
 _MERGE_KEY_TAG = "tag:yaml.org,2002:merge"
 _SELECTING_PARAMS = ("columns", "tag", "labels")
 _RENAMEDMAIN_SECTIONS = {"groups": "sections", "args": "settings"}
+_RENAMED_SECTION_PARAMS = {"hide_section": "hidden"}
 _ALL_SECTION_PARAMS = {
     name for schema in SECTION_CATEGORY_SCHEMAS.values() for name in schema
 }

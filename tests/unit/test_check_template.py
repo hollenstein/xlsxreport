@@ -76,6 +76,16 @@ class TestCheckTemplate:
                 "Did you mean 'supheader_format'?",
             ),
             (
+                {"sections": {"A": {"columns": ["a"], "hide_section": True}}},
+                ("sections", "A", "hide_section"),
+                "Use 'hidden' instead",
+            ),
+            (
+                {"sections": {"A": {"columns": ["a"], "hidden": "yes"}}},
+                ("sections", "A", "hidden"),
+                "must be of boolean type",
+            ),
+            (
                 {"sections": {"A": {"columns": ["a"], "log2": True}}},
                 ("sections", "A", "log2"),
                 "not allowed in a standard section",
