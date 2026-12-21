@@ -2,25 +2,55 @@
 
 from __future__ import annotations
 
-import click
+import io
+import sys
+from collections.abc import Sequence
 
+from cyclopts import CycloptsError
+
+from xlsxreport.scripts._app import ERROR_STYLE, CommandError, app, echo
 from xlsxreport.scripts.appdir import appdir_command
 from xlsxreport.scripts.compile_excel import compile_excel_command
-from xlsxreport.scripts.templates import templates_command
+from xlsxreport.scripts.templates import templates_app
 from xlsxreport.scripts.validate import validate_command
 
-
-@click.group()
-@click.version_option(package_name="xlsxreport")
-def cli():
-    """Command line interface for xlsxreport."""
-    pass
+app.command(appdir_command, name="appdir", show=False)
+app.command(compile_excel_command, name="compile")
+app.command(templates_app, name="templates")
+app.command(validate_command, name="validate")
 
 
-cli.add_command(appdir_command, name="appdir")
-cli.add_command(compile_excel_command, name="compile")
-cli.add_command(templates_command, name="templates")
-cli.add_command(validate_command, name="validate")
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the XlsxReport command line interface.
+
+    Args:
+        argv: Command line arguments. If None (default), uses `sys.argv[1:]`.
+
+    Returns:
+        Exit code: 0 on success, 1 on a command error, 2 on a usage error.
+    """
+    _configure_streams()
+    try:
+        result = app(
+            argv,
+            result_action="return_value",
+            exit_on_error=False,
+            print_error=False,
+        )
+    except CycloptsError as error:
+        echo(("Error:", ERROR_STYLE), f" {error}", err=True)
+        return 2
+    except CommandError as error:
+        echo(("Error:", ERROR_STYLE), f" {error}", err=True)
+        return 1
+    return result if isinstance(result, int) else 0
+
+
+def _configure_streams() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(errors="backslashreplace")
+
 
 if __name__ == "__main__":
-    cli()
+    raise SystemExit(main())

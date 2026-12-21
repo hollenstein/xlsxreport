@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import io
 import shutil
+import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
@@ -8,11 +11,11 @@ from typing import NamedTuple
 import openpyxl
 import pandas as pd
 import pytest
-from click.testing import CliRunner
 
 import xlsxreport
 import xlsxreport.appdir
-from xlsxreport.scripts.cli import cli
+from xlsxreport.scripts import _app
+from xlsxreport.scripts.cli import main
 
 TESTDATA = Path(__file__).parent / "testdata"
 TABLE = TESTDATA / "table.tsv"
@@ -40,10 +43,17 @@ def table(tmp_path: Path) -> Path:
 
 
 @pytest.fixture()
-def run_cli() -> Callable[..., CliResult]:
+def run_cli(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> Callable[..., CliResult]:
+    monkeypatch.delenv("FORCE_COLOR", raising=False)
+    monkeypatch.setenv("NO_COLOR", "1")
+    monkeypatch.setattr(_app.app.console, "no_color", True)
+    monkeypatch.setattr(_app.app.error_console, "no_color", True)
+
     def _run(*args: str | Path) -> CliResult:
-        result = CliRunner().invoke(cli, [str(arg) for arg in args], catch_exceptions=False)
-        return CliResult(result.exit_code, result.stdout, result.stderr)
+        capsys.readouterr()
+        exit_code = main([str(arg) for arg in args])
+        captured = capsys.readouterr()
+        return CliResult(exit_code, captured.out, captured.err)
 
     return _run
 
@@ -55,10 +65,15 @@ def read_report(path: Path) -> tuple[list[str], int]:
 
 
 class TestCompileCommand:
-    def test_writes_report_sheet_in_the_input_directory(self, run_cli, table):
-        result = run_cli("compile", table, TEMPLATE)
+    @pytest.mark.parametrize(
+        "filename, report_name",
+        [("table.tsv", "table.report.xlsx"), ("table", "table.report.xlsx")],
+    )
+    def test_writes_report_sheet_in_the_input_directory(self, run_cli, tmp_path, filename, report_name):
+        input_table = Path(shutil.copy(TABLE, tmp_path / filename))
+        result = run_cli("compile", input_table, TEMPLATE)
         assert result.exit_code == 0, result.stderr
-        assert read_report(table.parent / "table.report.xlsx")[0] == ["Report"]
+        assert read_report(tmp_path / report_name)[0] == ["Report"]
 
     @pytest.mark.parametrize("option, deprecated", [("-o", False), ("--outpath", True)])
     def test_writes_report_to_a_path_relative_to_the_current_directory(
@@ -75,7 +90,7 @@ class TestCompileCommand:
         "outfile, exit_code, message",
         [
             ("missing/custom.xlsx", 1, "Output directory does not exist"),
-            ("missing/", 1, "is a directory"),
+            ("missing/", 2, "is a directory"),
             (".", 2, "is a directory"),
         ],
     )
@@ -105,7 +120,7 @@ class TestCompileCommand:
     def test_reveal_opens_the_report(self, run_cli, table, monkeypatch):
         launches = []
         report = table.parent / "table.report.xlsx"
-        monkeypatch.setattr("click.launch", lambda path: launches.append(Path(path)))
+        monkeypatch.setattr(_app, "open_path", lambda path: launches.append(Path(path)))
         result = run_cli("compile", table, TEMPLATE, "--reveal")
         assert result.exit_code == 0, result.stderr
         assert launches == [report]
@@ -266,7 +281,7 @@ class TestTemplatesDirCommand:
     @pytest.mark.parametrize("options, launched", [([], []), (["--reveal"], [True])])
     def test_prints_and_creates_the_appdir(self, run_cli, appdir, monkeypatch, options, launched):
         launches = []
-        monkeypatch.setattr("click.launch", lambda path: launches.append(Path(path) == appdir))
+        monkeypatch.setattr(_app, "open_path", lambda path: launches.append(Path(path) == appdir))
         result = run_cli("templates", "dir", *options)
         assert result.exit_code == 0, result.stderr
         assert result.stdout.strip() == appdir.as_posix()
@@ -278,4 +293,114 @@ class TestVersionOption:
     def test_prints_the_installed_version(self, run_cli):
         result = run_cli("--version")
         assert result.exit_code == 0, result.stderr
-        assert result.stdout.strip().endswith(xlsxreport.__version__)
+        assert result.stdout.strip() == xlsxreport.__version__
+
+
+class TestCliSharedBehavior:
+    @pytest.mark.parametrize(
+        "args",
+        [
+            ["--help"],
+            ["-h"],
+            ["compile", "--help"],
+            ["validate", "--help"],
+            ["templates", "--help"],
+            ["templates", "list", "--help"],
+            ["templates", "copy", "--help"],
+            ["templates", "dir", "--help"],
+            ["appdir", "--help"],
+        ],
+    )
+    def test_help_exits_with_0(self, run_cli, args):
+        result = run_cli(*args)
+        assert result.exit_code == 0, result.stderr
+        assert "Usage:" in result.stdout
+
+    @pytest.mark.parametrize("args", [[], ["templates"]])
+    def test_missing_subcommand_exits_with_0(self, run_cli, args):
+        result = run_cli(*args)
+        assert result.exit_code == 0, result.stderr
+        assert "Usage:" in result.stdout
+
+    def test_deprecated_entries_are_hidden_from_help(self, run_cli):
+        assert "appdir" not in run_cli("--help").stdout
+        assert "--outpath" not in run_cli("compile", "--help").stdout
+
+    @pytest.mark.parametrize(
+        "args, exit_code",
+        [
+            (["compile", "--unknown"], 2),
+            (["validate", "missing.yaml"], 1),
+        ],
+    )
+    def test_errors_print_single_error_line_to_stderr_only(self, run_cli, args, exit_code):
+        result = run_cli(*args)
+        assert result.exit_code == exit_code
+        assert result.stdout == ""
+        lines = result.stderr.splitlines()
+        assert len(lines) == 1
+        assert lines[0].startswith("Error: ")
+
+    def test_path_with_brackets_is_printed_literally(self, run_cli, tmp_path):
+        template = Path(shutil.copy(TEMPLATE, tmp_path / "t[b].yaml"))
+        result = run_cli("validate", template)
+        assert result.exit_code == 0, result.stderr
+        assert template.as_posix() in result.stdout
+
+    def test_non_cp1252_path_is_escaped_without_traceback(self, tmp_path, monkeypatch):
+        template = Path(shutil.copy(TEMPLATE, tmp_path / "t\u03b1.yaml"))
+        stdout_buf = io.BytesIO()
+        stderr_buf = io.BytesIO()
+        stdout = io.TextIOWrapper(stdout_buf, encoding="cp1252")
+        stderr = io.TextIOWrapper(stderr_buf, encoding="cp1252")
+        monkeypatch.setattr(sys, "stdout", stdout)
+        monkeypatch.setattr(sys, "stderr", stderr)
+        monkeypatch.setattr(_app.app.console, "no_color", True)
+        monkeypatch.setattr(_app.app.error_console, "no_color", True)
+
+        exit_code = main(["validate", str(template)])
+        stdout.flush()
+        stderr.flush()
+
+        assert exit_code == 0
+        assert "\\u03b1" in stdout_buf.getvalue().decode("cp1252")
+        assert stderr_buf.getvalue() == b""
+
+    @pytest.mark.parametrize("command", ["compile", "templates_dir", "appdir"])
+    def test_failed_reveal_exits_with_1_and_names_path(self, run_cli, table, appdir, monkeypatch, command):
+        opened: list[Path] = []
+
+        def fail_open(path: str | Path) -> None:
+            opened.append(Path(path))
+            raise OSError("cannot launch")
+
+        monkeypatch.setattr(_app, "open_path", fail_open)
+
+        if command == "compile":
+            expected = table.parent / "table.report.xlsx"
+            result = run_cli("compile", table, TEMPLATE, "--reveal")
+            assert "written" in result.stderr
+        elif command == "templates_dir":
+            expected = appdir
+            result = run_cli("templates", "dir", "--reveal")
+        else:
+            appdir.mkdir()
+            expected = appdir
+            result = run_cli("appdir", "--reveal")
+
+        assert result.exit_code == 1
+        assert opened == [expected]
+        assert expected.as_posix() in result.stderr
+        assert "cannot launch" in result.stderr
+
+    def test_open_path_converts_macos_called_process_error_to_os_error(self, monkeypatch, tmp_path):
+        target = tmp_path / "report.xlsx"
+
+        def fail_run(*args, **kwargs):
+            raise subprocess.CalledProcessError(1, args[0])
+
+        monkeypatch.setattr(sys, "platform", "darwin")
+        monkeypatch.setattr(subprocess, "run", fail_run)
+
+        with pytest.raises(OSError, match=target.name):
+            _app.open_path(target)

@@ -1,0 +1,113 @@
+"""Shared CLI application, output helpers, errors and file opening."""
+
+from __future__ import annotations
+
+import os
+import pathlib
+import subprocess
+import sys
+
+from cyclopts import App, Parameter
+
+from xlsxreport import __version__, get_template_path
+
+PATH_STYLE = "yellow"
+ERROR_STYLE = "red"
+
+app = App(
+    name="xlsxreport",
+    help="Command line interface for xlsxreport.",
+    version=__version__,
+    help_format="plaintext",
+    default_parameter=Parameter(negative=(), show_default=False),
+)
+
+
+class CommandError(Exception):
+    """A command failed after parsing the command line; exits with 1."""
+
+
+def echo(*parts: str | tuple[str, str], err: bool = False) -> None:
+    """Write a line of plain and styled text parts to stdout or stderr.
+
+    Args:
+        *parts: Plain strings or `(text, style)` pairs written literally without
+            markup parsing, highlighting, or line wrapping.
+        err: If True, write to stderr instead of stdout. Defaults to False.
+    """
+    console = app.error_console if err else app.console
+    for part in parts:
+        if isinstance(part, tuple):
+            text, style = part
+            console.out(text, style=style, highlight=False, end="")
+        else:
+            console.out(part, highlight=False, end="")
+    console.out("", highlight=False)
+
+
+def format_path(path: str | pathlib.Path) -> str:
+    """Format a filesystem path with forward slashes for CLI output."""
+    return pathlib.Path(path).as_posix()
+
+
+def resolve_template_path(template: str) -> str:
+    """Resolve a template path or filename, raising `CommandError` if not found.
+
+    Args:
+        template: File path or template filename to resolve.
+
+    Returns:
+        Path to the resolved template file.
+
+    Raises:
+        CommandError: If the template cannot be found at the given path, in the
+            user template directory, or among the bundled templates.
+    """
+    try:
+        return get_template_path(template)
+    except FileNotFoundError as error:
+        raise CommandError(
+            f"Invalid value for 'TEMPLATE': {format_path(template)} does not exist."
+        ) from error
+
+
+def reveal_path(path: str | pathlib.Path, *, note: str = "") -> None:
+    """Open a path in the default application, raising `CommandError` on failure.
+
+    Args:
+        path: Path to the file or directory to open.
+        note: Optional prefix placed before the path, for example to state that a
+            report was already written.
+
+    Raises:
+        CommandError: If opening the path raises an `OSError`.
+    """
+    try:
+        open_path(path)
+    except OSError as error:
+        formatted = format_path(path)
+        if note:
+            raise CommandError(
+                f"{note} {formatted}, but it could not be opened: {error}"
+            ) from error
+        raise CommandError(f"Could not open {formatted}: {error}") from error
+
+
+def open_path(path: str | pathlib.Path) -> None:
+    """Open a file or directory in the system's default application.
+
+    Args:
+        path: Path to the file or directory to open.
+
+    Raises:
+        OSError: If the file or directory cannot be opened.
+    """
+    if sys.platform == "win32":
+        os.startfile(path)
+    elif sys.platform == "darwin":
+        try:
+            subprocess.run(["open", str(path)], check=True)
+        except subprocess.CalledProcessError as error:
+            raise OSError(f"Failed to open {format_path(path)}: {error}") from error
+    else:
+        subprocess.Popen(["xdg-open", str(path)])

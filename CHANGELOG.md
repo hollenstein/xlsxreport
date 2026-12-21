@@ -40,6 +40,11 @@
 - `xlsxreport compile` exits with 1 and lists the errors of an invalid template, each with the parameter it concerns, instead of showing a traceback. The template is checked before the table is read.
 - Breaking: `xlsxreport compile -o/--outfile` takes the path of the report file. A relative path is relative to the current directory; before, `-o` took a file name that was placed next to the input file. Without `-o`, the report is still written next to the input file.
 - Breaking: `xlsxreport compile` reads an input file that ends in `.csv` with a comma as separator, unless `-s/--sep` is given. Before, every file was read with a tab by default.
+- The CLI now uses Cyclopts instead of click. `--help` (and `-h`) uses Cyclopts' layout, and usage and command errors print `Error: <message>` on stderr.
+- `xlsxreport` without a subcommand now prints help and exits with 0 instead of 2.
+- `xlsxreport appdir` and `xlsxreport compile --outpath` are hidden from `--help`.
+- Every `xlsxreport compile -o` that names a directory now exits with 2, including non-existent paths ending in `/` or `\`.
+- On Windows, wildcards (`*`), `~` and `%VAR%` in CLI arguments are no longer expanded by the program.
 
 ### Fixes
 - Hidden columns now keep their width when expanded in Excel, and the collapsed flag moves to the column after the hidden group. Remaining columns added by `append_remaining_columns` now use the template's `column_width` setting instead of the default width.
@@ -48,6 +53,9 @@
 - Label tag sections write all columns that match a label. Before, when several columns had the same label, for example `Intensity A` and `iBAQ A` with the tag `Intensity|iBAQ`, some columns could be left out or written in the wrong order, without a warning.
 - `template.settings.get(name)` returns the default of a setting that is not set, as `template.settings[name]` does, instead of `None`. The representation of the settings now shows these defaults.
 - `ReportBuilder` raises a `ValueError` as soon as a tab is added with an empty name or with a name that differs from another tab only in upper and lower case, which Excel does not distinguish. Before, the second case failed only when the report was built, and an empty name was replaced with a default name, so its link in the table of contents did not work.
+- `xlsxreport compile` without `-o` now names the report `<name>.report.xlsx` when the input file has no extension, instead of `.report.xlsx`.
+- `--reveal` in `compile`, `templates dir` and `appdir` now exits with 1 and prints an error naming the path when opening fails (on Windows and macOS, or when `xdg-open` is missing on Linux), instead of failing silently.
+- CLI output containing characters that the output encoding cannot represent is now written with backslash escapes instead of raising a `UnicodeEncodeError`.
 
 ### Deprecated
 - `xlsxreport appdir` prints a deprecation notice and will be removed after 0.2.0. Use the `xlsxreport templates` commands instead. Its `-t/--templates` option now shows its own help text instead of the one of `--reveal`.
