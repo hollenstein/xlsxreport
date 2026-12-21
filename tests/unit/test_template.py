@@ -177,6 +177,55 @@ class TestTableTemplate:
         copied.settings["column_width"] = 10
         assert template.to_dict() == default_template
 
+    def test_typical_edits_in_code_give_the_expected_document(self):
+        template = TableTemplate.from_yaml(
+            """
+            sections:
+              Features:
+                columns: [Name, Group]
+              Signal:
+                tag: Signal
+                format: float
+                supheader: Signal
+                supheader_format: {bold: true, bg_color: "#CCCCCC"}
+            formats:
+              float: {num_format: "0.00"}
+            settings:
+              write_supheader: true
+            """
+        )
+        template.sections.duplicate("Signal", "Reference signal", to="Signal", supheader="Reference")
+        template.sections["Reference signal"]["supheader_format"].update({"bg_color": "#EEEEEE"})
+        template.sections["Reference signal"]["labels"] = ["R1"]
+        template.sections["Signal"]["labels"] = ["S1", "S2"]
+        template.sections["Reference signal"]["min_section_width"] = 120
+
+        document = template.to_dict()
+        assert list(document["sections"]) == ["Features", "Reference signal", "Signal"]
+        assert document == {
+            "sections": {
+                "Features": {"columns": ["Name", "Group"]},
+                "Reference signal": {
+                    "tag": "Signal",
+                    "format": "float",
+                    "supheader": "Reference",
+                    "supheader_format": {"bold": True, "bg_color": "#EEEEEE"},
+                    "labels": ["R1"],
+                    "min_section_width": 120,
+                },
+                "Signal": {
+                    "tag": "Signal",
+                    "format": "float",
+                    "supheader": "Signal",
+                    "supheader_format": {"bold": True, "bg_color": "#CCCCCC"},
+                    "labels": ["S1", "S2"],
+                },
+            },
+            "formats": {"float": {"num_format": "0.00"}},
+            "conditional_formats": {},
+            "settings": {"write_supheader": True},
+        }
+
 
 class TestTemplateSection:
     @pytest.fixture()
