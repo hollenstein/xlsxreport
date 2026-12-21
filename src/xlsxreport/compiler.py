@@ -5,9 +5,10 @@ from __future__ import annotations
 import re
 import warnings
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
+from difflib import get_close_matches
 from typing import Protocol, cast
 
 import numpy as np
@@ -75,7 +76,8 @@ class CompiledSection:
     `prepare_compiled_sections` adds a border to the left of the first and to the right
     of the last column, to their formats and header formats. If the columns together are
     narrower than `min_section_width` (in pixels), `prepare_compiled_sections` widens
-    them.
+    them. `template_section` is the name of the template section that the section was
+    compiled from, or None for the section with the remaining columns.
     """
 
     data: pd.DataFrame
@@ -90,6 +92,7 @@ class CompiledSection:
     hide_section: bool = False
     border: bool = False
     min_section_width: float = 0
+    template_section: str | None = None
 
     def __post_init__(self):
         nan_columns = self.data.columns[self.data.isnull().any()].tolist()
@@ -115,6 +118,67 @@ class CompiledSection:
                 self.headers[col] = col
             if col not in self.header_formats:
                 self.header_formats[col] = {}
+
+
+@dataclass(frozen=True)
+class MatchedColumn:
+    """Table column that a template section writes to the report.
+
+    Attributes:
+        name: Name of the column in the table.
+        header: Header of the column in the report.
+    """
+
+    name: str
+    header: str
+
+
+@dataclass(frozen=True)
+class UnmatchedColumn:
+    """Entry of a template section for which the table has no column.
+
+    Attributes:
+        name: Entry of `columns`, or of `labels` in a label tag section.
+        similar_columns: Table columns with a similar name, the most similar first.
+            Always empty for label tag and comparison sections, because their entries
+            are only parts of column names.
+    """
+
+    name: str
+    similar_columns: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SectionMatch:
+    """Description of how one template section matches the columns of a table.
+
+    Attributes:
+        name: Name of the template section.
+        matched: Columns that the section writes, in the order of the report. The
+            columns of all groups of a comparison section are listed together.
+        unmatched: Entries of the section for which the table has no column. A column
+            that is left out because an earlier section already writes it is neither in
+            `matched` nor in `unmatched`.
+    """
+
+    name: str
+    matched: tuple[MatchedColumn, ...]
+    unmatched: tuple[UnmatchedColumn, ...]
+
+
+@dataclass(frozen=True)
+class TableMatch:
+    """Description of how a template matches the columns of a table.
+
+    Attributes:
+        sections: One entry for each template section, in the order of the template.
+        unused_columns: Table columns that no template section writes, in the order of
+            the table. They are also listed if the setting `append_remaining_columns`
+            adds them to the report.
+    """
+
+    sections: tuple[SectionMatch, ...]
+    unused_columns: tuple[str, ...]
 
 
 class StandardSectionCompiler:
@@ -376,8 +440,8 @@ def prepare_compiled_sections(
     _check_column_names(table)
     _warn_unwritten_index(table)
     _warn_undefined_formats(table_template)
-    compiled_sections = compile_sections(table_template, table)
-    if not any(section.data.shape[1] > 0 for section in compiled_sections):
+    compiled_sections = _compile_written_sections(table_template, table)
+    if all(section.template_section is None for section in compiled_sections):
         section_count = len(table_template.sections)
         if section_count == 0:
             message = (
@@ -392,19 +456,69 @@ def prepare_compiled_sections(
                 "column names."
             )
         warnings.warn(message, TemplateWarning, stacklevel=2)
-    if table_template.settings["append_remaining_columns"]:
-        remaining_section = compile_remaining_column_section(
-            table_template, compiled_sections, table
-        )
-        compiled_sections.append(remaining_section)
     _check_timezones(table, compiled_sections)
-    if table_template.settings["remove_duplicate_columns"]:
-        prune_compiled_sections(compiled_sections)
-    compiled_sections = remove_empty_compiled_sections(compiled_sections)
     _warn_unclear_headers(compiled_sections)
     widen_narrow_sections(compiled_sections)
     add_section_borders(compiled_sections)
     return compiled_sections
+
+
+def match_columns(table: pd.DataFrame, template: TableTemplate) -> TableMatch:
+    """Return which columns of a table each section of a template writes to a report.
+
+    The columns are selected in the same way as when a report is written, but the values
+    of the table are not used. A table without rows therefore gives the same result.
+    Emits no warnings.
+
+    Args:
+        table: The table to match, with text as column names.
+        template: The template with the sections to match.
+
+    Returns:
+        The matched columns with their headers in the report and the unmatched entries
+        of each template section, and the table columns that no template section writes.
+
+    Raises:
+        TemplateError: If the template has errors. The message lists all of them.
+        TypeError: If a column name of the table is not a string.
+        ValueError: If a section selects the same column name more than once.
+
+    Examples:
+        >>> import pandas as pd
+        >>> import xlsxreport
+        >>> template = xlsxreport.TableTemplate(
+        ...     sections={"Intensities": {"tag": "^Intensity", "remove_tag": True}}
+        ... )
+        >>> table = pd.DataFrame(columns=["Protein", "Intensity A"])
+        >>> match = xlsxreport.match_columns(table, template)
+        >>> match.sections[0].matched
+        (MatchedColumn(name='Intensity A', header='A'),)
+        >>> match.unused_columns
+        ('Protein',)
+    """
+    _raise_template_errors(template)
+    _check_column_names(table)
+    # Numeric columns, because a section with `log2` rejects any other data type.
+    header_table = pd.DataFrame(columns=table.columns, dtype=float)
+    matched: dict[str, list[MatchedColumn]] = {name: [] for name in template.sections}
+    for section in _compile_written_sections(template, header_table):
+        if section.template_section is not None:
+            matched[section.template_section].extend(
+                MatchedColumn(column, section.headers[column])
+                for column in section.data.columns
+            )
+    used_columns = {column.name for columns in matched.values() for column in columns}
+    return TableMatch(
+        sections=tuple(
+            SectionMatch(
+                name=name,
+                matched=tuple(matched[name]),
+                unmatched=tuple(_find_unmatched_columns(table.columns, section)),
+            )
+            for name, section in template.sections.items()
+        ),
+        unused_columns=tuple(c for c in table.columns if c not in used_columns),
+    )
 
 
 def compile_sections(
@@ -420,7 +534,7 @@ def compile_sections(
         A list of compiled table sections.
     """
     all_compiled_sections = []
-    for section in table_template.sections.values():
+    for name, section in table_template.sections.items():
         section_template = section.to_dict()
         if section.category == SectionCategory.UNKNOWN:
             continue
@@ -428,6 +542,8 @@ def compile_sections(
         _SectionCompiler = get_section_compiler(section.category)
         section_compiler = _SectionCompiler(table_template)
         compiled_sections = section_compiler.compile(section_template, table)
+        for compiled_section in compiled_sections:
+            compiled_section.template_section = name
         all_compiled_sections.extend(compiled_sections)
 
     return all_compiled_sections
@@ -1028,6 +1144,60 @@ def eval_section_conditional_format(
     section_format_name = section_template.get("conditional_format", None)
     section_conditional_format = dict(format_templates.get(section_format_name, {}))
     return section_conditional_format
+
+
+def _compile_written_sections(
+    table_template: TableTemplate, table: pd.DataFrame
+) -> list[CompiledSection]:
+    """Compile the sections with the columns that are written to the report.
+
+    Adds the section with the remaining columns and removes duplicate columns, both if
+    the settings say so, and then removes the sections without columns.
+    """
+    compiled_sections = compile_sections(table_template, table)
+    if table_template.settings["append_remaining_columns"]:
+        remaining_section = compile_remaining_column_section(
+            table_template, compiled_sections, table
+        )
+        compiled_sections.append(remaining_section)
+    if table_template.settings["remove_duplicate_columns"]:
+        prune_compiled_sections(compiled_sections)
+    return remove_empty_compiled_sections(compiled_sections)
+
+
+def _find_unmatched_columns(
+    columns: Collection[str], section: TemplateSection
+) -> list[UnmatchedColumn]:
+    """Return the `columns` or `labels` of a section that match no table column."""
+    section_template = section.to_dict()
+    if section.category == SectionCategory.STANDARD:
+        found = set(eval_standard_section_columns(columns, section_template))
+        return [
+            UnmatchedColumn(name, tuple(get_close_matches(name, columns)))
+            for name in dict.fromkeys(section_template["columns"])
+            if name not in found
+        ]
+    if section.category == SectionCategory.LABEL_TAG:
+        return [
+            UnmatchedColumn(label)
+            for label in dict.fromkeys(section_template["labels"])
+            if not eval_label_tag_section_columns(
+                columns, {**section_template, "labels": [label]}
+            )
+        ]
+    if section.category == SectionCategory.COMPARISON:
+        found = set()
+        for group in eval_comparison_groups(columns, section_template):
+            column_tags = eval_comparison_group_column_tags(
+                columns, section_template, group
+            )
+            found.update(column_tags.values())
+        return [
+            UnmatchedColumn(name)
+            for name in dict.fromkeys(section_template["columns"])
+            if name not in found
+        ]
+    return []
 
 
 def _check_column_names(table: pd.DataFrame) -> None:

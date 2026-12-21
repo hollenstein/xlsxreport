@@ -9,6 +9,11 @@ Exposes the following functions and classes:
         XlsxReport app directory.
     - prepare_compiled_sections (function): Generate a list of `CompiledSection`s from a
         table (pandas.DataFrame) and a `TableTemplate`.
+    - match_columns (function): Returns which columns of a table each section of a
+        template writes to a report, which template columns the table doesn't have, and
+        which table columns no section uses.
+    - TableMatch, SectionMatch, MatchedColumn and UnmatchedColumn (classes): The result
+        of `match_columns`.
     - TableTemplate (class): Python representation of a YAML template file. Can be
         used to load, edit, and save table template files.
     - ReportBuilder (class): Provides an interface for building multi-tab Excel reports.
@@ -29,7 +34,14 @@ from importlib.metadata import PackageNotFoundError, version
 
 from xlsxreport.appdir import get_template_path
 from xlsxreport.builder import ReportBuilder, write_report
-from xlsxreport.compiler import prepare_compiled_sections
+from xlsxreport.compiler import (
+    MatchedColumn,
+    SectionMatch,
+    TableMatch,
+    UnmatchedColumn,
+    match_columns,
+    prepare_compiled_sections,
+)
 from xlsxreport.exceptions import TemplateError, TemplateWarning, XlsxReportError
 from xlsxreport.template import TableTemplate
 from xlsxreport.validate import IssueLevel, TemplateIssue, check_template
@@ -37,15 +49,20 @@ from xlsxreport.writer import SectionWriter
 
 __all__ = [
     "IssueLevel",
+    "MatchedColumn",
     "ReportBuilder",
+    "SectionMatch",
     "SectionWriter",
+    "TableMatch",
     "TableTemplate",
     "TemplateError",
     "TemplateIssue",
     "TemplateWarning",
+    "UnmatchedColumn",
     "XlsxReportError",
     "check_template",
     "get_template_path",
+    "match_columns",
     "prepare_compiled_sections",
     "write_report",
 ]

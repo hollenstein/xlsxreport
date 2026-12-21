@@ -984,6 +984,97 @@ class TestPrepareCompiledSections:
             compiler.prepare_compiled_sections(template, pd.DataFrame({"A": [1]}))
 
 
+class TestMatchColumns:
+    @pytest.mark.parametrize(
+        "section, columns, expected_matched, expected_unmatched",
+        [
+            ({"columns": ["B", "Missing", "A"]}, ["A", "B"], [("B", "B"), ("A", "A")], ["Missing"]),
+            ({"tag": "^Int", "remove_tag": True}, ["Int A", "Int B"], [("Int A", "A"), ("Int B", "B")], []),
+            ({"tag": "^Int", "log2": True}, ["Int A"], [("Int A", "Int A [log2]")], []),
+            ({"tag": "^Int"}, ["LFQ A"], [], []),
+            (
+                {"tag": "Int|LFQ", "labels": ["B", "C", "A"], "remove_tag": True},
+                ["Int A", "LFQ A", "Int B"],
+                [("Int B", "B"), ("Int A", "A"), ("LFQ A", "A")],
+                ["C"],
+            ),
+            (
+                {"tag": " vs ", "columns": ["P", "Q", "FC"], "remove_tag": True},
+                ["P a vs b", "P a vs c", "FC a vs c"],
+                [("P a vs b", "P"), ("P a vs c", "P"), ("FC a vs c", "FC")],
+                ["Q"],
+            ),
+            (
+                {"tag": " vs ", "columns": ["P"], "replace_comparison_tag": " / "},
+                ["P a vs b"],
+                [("P a vs b", "P a / b")],
+                [],
+            ),
+        ],
+    )
+    def test_matches_columns_of_each_section_kind(self, section, columns, expected_matched, expected_unmatched):
+        settings = {"log2_tag": "[log2]", "evaluate_log2_transformation": False}
+        template = TableTemplate(sections={"S": section}, settings=settings)
+        # The columns of a table without rows have the data type object.
+        match = compiler.match_columns(pd.DataFrame(columns=columns), template).sections[0]
+        assert [(column.name, column.header) for column in match.matched] == expected_matched
+        assert [column.name for column in match.unmatched] == expected_unmatched
+
+    @pytest.mark.parametrize("remove_duplicates, expected_second", [(True, []), (False, ["A"])])
+    def test_pruned_duplicate_is_neither_matched_nor_unmatched(self, remove_duplicates, expected_second):
+        template = TableTemplate(
+            sections={"First": {"columns": ["A"]}, "Second": {"columns": ["A"]}},
+            settings={"remove_duplicate_columns": remove_duplicates},
+        )
+        first, second = compiler.match_columns(pd.DataFrame(columns=["A"]), template).sections
+        assert (first.name, second.name) == ("First", "Second")
+        assert [column.name for column in first.matched] == ["A"]
+        assert [column.name for column in second.matched] == expected_second
+        assert second.unmatched == ()
+
+    def test_remaining_columns_are_unused(self):
+        template = TableTemplate(sections={"S": {"columns": ["B"]}}, settings={"append_remaining_columns": True})
+        match = compiler.match_columns(pd.DataFrame(columns=["C", "B", "A"]), template)
+        assert match.unused_columns == ("C", "A")
+        assert len(match.sections) == 1
+
+    @pytest.mark.parametrize(
+        "section, expected",
+        [
+            ({"columns": ["Protein ID"]}, ("Protein IDs",)),
+            ({"tag": "^Prot", "labels": ["Protein ID"]}, ()),
+            ({"tag": " vs ", "columns": ["Protein ID"]}, ()),
+        ],
+    )
+    def test_similar_columns_are_suggested_only_for_standard_sections(self, section, expected):
+        table = pd.DataFrame(columns=["Protein IDs", "Unrelated"])
+        match = compiler.match_columns(table, TableTemplate(sections={"S": section}))
+        assert match.sections[0].unmatched == (compiler.UnmatchedColumn("Protein ID", expected),)
+
+    def test_agrees_with_the_compiled_sections(self, table_template, example_table):
+        compiled_sections = compiler.prepare_compiled_sections(table_template, example_table)
+        match = compiler.match_columns(example_table, table_template)
+        assert [(c.name, c.header) for s in match.sections for c in s.matched] == [
+            (column, s.headers[column]) for s in compiled_sections for column in s.data.columns
+        ]
+
+    def test_emits_no_warnings_where_compiling_warns(self):
+        template = TableTemplate(sections={"S": {"columns": ["Missing"], "format": "undefined"}})
+        table = pd.DataFrame({"A": [1]}, index=pd.Index([1], name="ID"))
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            compiler.match_columns(table, template)
+
+    def test_invalid_nested_edit_raises_template_error(self, table_template, example_table):
+        table_template.sections["Standard section 1"]["columns"].append(1)
+        with pytest.raises(TemplateError, match=r"sections\.Standard section 1\.columns\.3"):
+            compiler.match_columns(example_table, table_template)
+
+    def test_non_string_column_names_raise_type_error(self, table_template):
+        with pytest.raises(TypeError, match=r"astype\(str\)"):
+            compiler.match_columns(pd.DataFrame({1: [1]}), table_template)
+
+
 class TestCompileSection:
     def test_correctly_compiled_sections(
         self,
@@ -999,6 +1090,8 @@ class TestCompileSection:
             compiled_tag_section,
             compiled_label_tag_sample_section,
         ]
+        for name, expected_section in zip(table_template.sections, expected_sections, strict=True):
+            expected_section.template_section = name
         for compiled_section, expected_section in zip(compiled_sections, expected_sections, strict=True):  # fmt: skip
             for attr in expected_section.__dataclass_fields__:
                 if attr == "data":
