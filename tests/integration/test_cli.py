@@ -474,6 +474,11 @@ class TestAppdirCommand:
         assert result.exit_code == 0, result.stderr
         assert (edited_template.read_text(encoding="utf-8") != "edited") == overwritten
 
+    def test_reveal_with_missing_appdir_exits_with_1(self, run_cli, appdir):
+        result = run_cli("appdir", "--reveal")
+        assert result.exit_code == 1
+        assert appdir.as_posix() in result.stderr
+
 
 class TestTemplatesListCommand:
     def test_lists_bundled_templates(self, run_cli):
@@ -493,61 +498,121 @@ class TestTemplatesListCommand:
             f"{BUNDLED_TEMPLATES[1]}  bundled",
         ]
 
-
-class TestTemplatesCopyCommand:
-    @pytest.mark.parametrize(
-        "dest, copied", [(None, "fragpipe.yaml"), ("out", "out/fragpipe.yaml"), ("new.yaml", "new.yaml")]
-    )
-    def test_copies_template_to_destination(self, run_cli, tmp_path, monkeypatch, dest, copied):
-        monkeypatch.chdir(tmp_path)
-        (tmp_path / "out").mkdir()
-        result = run_cli("templates", "copy", "fragpipe.yaml", *([dest] if dest else []))
+    def test_lists_templates_as_json(self, run_cli, appdir):
+        appdir.mkdir()
+        shutil.copy(TEMPLATE, appdir / BUNDLED_TEMPLATES[0])
+        result = run_cli("templates", "list", "--json")
         assert result.exit_code == 0, result.stderr
-        assert (tmp_path / copied).read_bytes() == (BUNDLED_TEMPLATE_DIR / "fragpipe.yaml").read_bytes()
+        output = json.loads(result.stdout)
+        assert list(output) == ["templates"]
+        assert [list(entry) for entry in output["templates"]] == [
+            ["name", "path", "source", "overrides_bundled"]
+        ] * len(BUNDLED_TEMPLATES)
+        assert output["templates"] == [
+            {
+                "name": BUNDLED_TEMPLATES[0],
+                "path": (appdir / BUNDLED_TEMPLATES[0]).as_posix(),
+                "source": "user",
+                "overrides_bundled": True,
+            },
+            {
+                "name": BUNDLED_TEMPLATES[1],
+                "path": (BUNDLED_TEMPLATE_DIR / BUNDLED_TEMPLATES[1]).as_posix(),
+                "source": "bundled",
+                "overrides_bundled": False,
+            },
+        ]
 
-    @pytest.mark.parametrize("options, exit_code", [([], 1), (["--overwrite"], 0)])
-    def test_existing_file_is_replaced_only_with_overwrite(self, run_cli, tmp_path, options, exit_code):
-        target = tmp_path / "fragpipe.yaml"
+
+class TestTemplatesAddCommand:
+    def test_adds_new_template_and_creates_appdir(self, run_cli, appdir):
+        result = run_cli("templates", "add", TEMPLATE)
+        assert result.exit_code == 0, result.stderr
+        assert (appdir / TEMPLATE.name).read_bytes() == TEMPLATE.read_bytes()
+
+    @pytest.mark.parametrize("options, exit_code", [([], 2), (["--overwrite"], 0)])
+    def test_existing_file_is_replaced_only_with_overwrite(self, run_cli, appdir, options, exit_code):
+        appdir.mkdir()
+        target = appdir / TEMPLATE.name
         target.write_text("edited", encoding="utf-8")
-        result = run_cli("templates", "copy", "fragpipe.yaml", tmp_path, *options)
+        result = run_cli("templates", "add", TEMPLATE, *options)
         assert result.exit_code == exit_code
         assert (target.read_text(encoding="utf-8") != "edited") == bool(options)
 
-    def test_copies_the_user_template_that_overrides_a_bundled_one(self, run_cli, tmp_path, appdir):
-        appdir.mkdir()
-        shutil.copy(TEMPLATE, appdir / "fragpipe.yaml")
-        result = run_cli("templates", "copy", "fragpipe.yaml", tmp_path / "copy.yaml")
-        assert result.exit_code == 0, result.stderr
-        assert (tmp_path / "copy.yaml").read_bytes() == TEMPLATE.read_bytes()
+    def test_missing_file_exits_with_2(self, run_cli, tmp_path, appdir):
+        result = run_cli("templates", "add", tmp_path / "missing.yaml")
+        assert result.exit_code == 2
+        assert "missing.yaml" in result.stderr
+        assert not appdir.exists()
 
-    @pytest.mark.parametrize(
-        "name, dest, message",
-        [
-            ("missing.yaml", ".", "Unknown template 'missing.yaml'"),
-            ("fragpipe.yaml", "missing/", "does not exist"),
-            ("custom.yaml", "appdir", "cannot be copied onto itself"),
-        ],
-    )
-    def test_fails_without_copying(self, run_cli, tmp_path, appdir, monkeypatch, name, dest, message):
+    def test_wrong_extension_exits_with_2(self, run_cli, tmp_path, appdir):
+        file = tmp_path / "template.txt"
+        file.write_text("sections: {}\n", encoding="utf-8")
+        result = run_cli("templates", "add", file)
+        assert result.exit_code == 2
+        assert "lowercase" in result.stderr
+        assert not appdir.exists()
+
+    def test_copying_onto_itself_exits_with_2(self, run_cli, appdir):
         appdir.mkdir()
-        shutil.copy(TEMPLATE, appdir / "custom.yaml")
-        monkeypatch.chdir(tmp_path)
-        result = run_cli("templates", "copy", name, dest)
+        file = Path(shutil.copy(TEMPLATE, appdir / "custom.yaml"))
+        result = run_cli("templates", "add", file)
+        assert result.exit_code == 2
+        assert "cannot be copied onto itself" in result.stderr
+        assert file.read_bytes() == TEMPLATE.read_bytes()
+
+    def test_template_with_errors_exits_with_1_without_changing_existing(self, run_cli, tmp_path, appdir):
+        bad = tmp_path / "bad.yaml"
+        bad.write_text("sections: [unclosed", encoding="utf-8")
+        appdir.mkdir()
+        existing = appdir / "bad.yaml"
+        existing.write_text("existing", encoding="utf-8")
+        result = run_cli("templates", "add", bad, "--overwrite")
         assert result.exit_code == 1
-        assert message in result.stderr
-        assert sorted(path.name for path in tmp_path.iterdir()) == ["appdir"]
-        assert (appdir / "custom.yaml").read_bytes() == TEMPLATE.read_bytes()
+        assert "Invalid YAML at line 1" in result.stdout
+        assert existing.read_text(encoding="utf-8") == "existing"
+
+    def test_readonly_target_exits_with_1(self, run_cli, appdir):
+        appdir.mkdir()
+        target = appdir / TEMPLATE.name
+        target.write_bytes(b"existing")
+        target.chmod(stat.S_IREAD)
+        try:
+            if sys.platform != "win32" and os.geteuid() == 0:
+                pytest.skip("root ignores read-only file permissions")
+            result = run_cli("templates", "add", TEMPLATE, "--overwrite")
+            assert result.exit_code == 1
+            assert target.name in result.stderr
+            assert target.read_bytes() == b"existing"
+        finally:
+            target.chmod(stat.S_IREAD | stat.S_IWRITE)
+
+    def test_non_utf8_template_exits_with_1(self, run_cli, tmp_path, appdir):
+        binary = tmp_path / "binary.yaml"
+        binary.write_bytes(b"\xff\xfe")
+        result = run_cli("templates", "add", binary)
+        assert result.exit_code == 1
+        assert "binary.yaml" in result.stderr
+        assert not appdir.exists()
+
+    def test_template_with_warnings_is_added(self, run_cli, tmp_path, appdir):
+        warning_template = tmp_path / "warn.yaml"
+        warning_template.write_text("groups: {}\n", encoding="utf-8")
+        result = run_cli("templates", "add", warning_template)
+        assert result.exit_code == 0, result.stderr
+        assert "used 'groups' for 'sections'" in result.stdout
+        assert (appdir / "warn.yaml").read_bytes() == warning_template.read_bytes()
 
 
 class TestTemplatesDirCommand:
-    @pytest.mark.parametrize("options, launched", [([], []), (["--reveal"], [True])])
-    def test_prints_and_creates_the_appdir(self, run_cli, appdir, monkeypatch, options, launched):
+    @pytest.mark.parametrize("options, created, launched", [([], False, []), (["--reveal"], True, [True])])
+    def test_prints_appdir_and_creates_only_with_reveal(self, run_cli, appdir, monkeypatch, options, created, launched):
         launches = []
         monkeypatch.setattr(_app, "open_path", lambda path: launches.append(Path(path) == appdir))
         result = run_cli("templates", "dir", *options)
         assert result.exit_code == 0, result.stderr
         assert result.stdout.strip() == appdir.as_posix()
-        assert appdir.is_dir()
+        assert appdir.is_dir() == created
         assert launches == launched
 
 
@@ -569,7 +634,7 @@ class TestCliSharedBehavior:
             ["validate", "--help"],
             ["templates", "--help"],
             ["templates", "list", "--help"],
-            ["templates", "copy", "--help"],
+            ["templates", "add", "--help"],
             ["templates", "dir", "--help"],
             ["appdir", "--help"],
         ],

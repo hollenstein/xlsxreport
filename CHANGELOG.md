@@ -10,7 +10,7 @@
 - `TableTemplate.from_yaml` creates a template from the text of a YAML template and checks it like `TableTemplate.load`.
 - Compiling a table emits a `TemplateWarning` when a section has an empty header or the same header for several of its columns, for example after `remove_tag`. The same header in different sections, such as `P-value` in each comparison group, is not reported.
 - Compiling a table emits a `UserWarning` when the table has an index that is not written to the report: a named index, a `MultiIndex` or an index of values that are not integers. Call `table.reset_index()` to keep it.
-- `xlsxreport templates` commands: `templates list` lists the templates that can be used by name and whether they are bundled or in the user template directory (the application data directory), noting when a user template overrides a bundled one. `templates copy NAME [DEST]` copies a template to a file or directory, by default the current directory, and replaces an existing file only with `--overwrite`. `templates dir` prints the user template directory, creates it if it does not exist, and opens it with `--reveal`.
+- `xlsxreport templates` commands: `templates list` lists the templates that can be used by name and whether they are bundled or in the user template directory (the application data directory), noting when a user template overrides a bundled one; `--json` prints them as JSON. `templates add FILE` validates a `.yaml` or `.yml` template and copies it into the user template directory, replacing an existing file only with `--overwrite`. `templates dir` prints the user template directory, and with `--reveal` creates it if it does not exist and opens it.
 - `xlsxreport inspect TABLE` shows the name, data type and missing values of each column of a table, without showing the values of the table. With `--json`, it prints them as JSON.
 - `xlsxreport validate TEMPLATE --table TABLE` also shows how the template fits a table: the columns that each section writes with their headers, the template columns that the table doesn't have (with similar column names as suggestions), and the table columns that no section uses. Only the column names of the table are read. A template that matches no column gives a warning.
 - `xlsxreport validate --json` prints the errors and warnings of the template, and the match with the table, as JSON.
@@ -64,11 +64,11 @@
 - `template.settings.get(name)` returns the default of a setting that is not set, as `template.settings[name]` does, instead of `None`. The representation of the settings now shows these defaults.
 - `ReportBuilder` raises a `ValueError` as soon as a tab is added with an empty name or with a name that differs from another tab only in upper and lower case, which Excel does not distinguish. Before, the second case failed only when the report was built, and an empty name was replaced with a default name, so its link in the table of contents did not work.
 - `xlsxreport compile` without `-o` now names the report `<name>.report.xlsx` when the input file has no extension, instead of `.report.xlsx`.
-- `--reveal` in `compile`, `templates dir` and `appdir` now exits with 1 and prints an error naming the path when opening fails (on Windows and macOS, or when `xdg-open` is missing on Linux), instead of failing silently.
+- `--reveal` in `compile`, `templates dir` and `appdir` now exits with 1 and prints an error naming the path when opening fails (on Windows and macOS, or when `xdg-open` is missing on Linux), instead of failing silently. `appdir --reveal` also exits with 1 and names the path when the app directory does not exist.
 - CLI output containing characters that the output encoding cannot represent is now written with backslash escapes instead of raising a `UnicodeEncodeError`.
 
 ### Deprecated
-- `xlsxreport appdir` prints a deprecation notice and will be removed after 0.2.0. Use the `xlsxreport templates` commands instead. Its `-t/--templates` option now shows its own help text instead of the one of `--reveal`.
+- `xlsxreport appdir` prints a deprecation notice. Use the `xlsxreport templates` commands instead. Its `-t/--templates` option now shows its own help text instead of the one of `--reveal`.
 - `xlsxreport compile --outpath` prints a deprecation notice and will be removed after 0.2.0. Use `-o/--outfile` instead, which now takes a path.
 
 ### Removed

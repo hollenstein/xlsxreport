@@ -14,7 +14,9 @@ from xlsxreport.scripts._app import (
     PATH_STYLE,
     CommandError,
     echo,
+    echo_issue,
     echo_json,
+    echo_template_issues,
     format_count,
     format_path,
     handle_template_read_errors,
@@ -22,8 +24,6 @@ from xlsxreport.scripts._app import (
 )
 from xlsxreport.scripts._io import read_table
 from xlsxreport.validate import IssueLevel, TemplateIssue, check_template
-
-LEVEL_STYLES = {IssueLevel.ERROR: "bright_red", IssueLevel.WARNING: "bright_blue"}
 
 
 def validate_command(
@@ -147,9 +147,7 @@ def _echo_json_result(
 
 def _echo_issues(template_path: str, issues: list[TemplateIssue]) -> None:
     echo("Validating YAML template file: ", (format_path(template_path), PATH_STYLE))
-    for issue in issues:
-        location = ".".join(str(part) for part in issue.path) or "template"
-        _echo_issue(issue.level, location, issue.message)
+    echo_template_issues(issues)
 
     errors = [issue for issue in issues if issue.level is IssueLevel.ERROR]
     if errors:
@@ -166,7 +164,7 @@ def _echo_table_match(
     echo()
     echo("Comparing with the columns of table file: ", (format_path(table), PATH_STYLE))
     for message in match_warnings:
-        _echo_issue(IssueLevel.WARNING, "table", message)
+        echo_issue(IssueLevel.WARNING, "table", message)
     for section in table_match.sections:
         echo(f"Section {section.name}: {format_count(len(section.matched), 'column')}")
         for column in section.matched:
@@ -179,13 +177,3 @@ def _echo_table_match(
     echo(f"Not in any section: {format_count(len(unused_columns), 'table column')}")
     for name in unused_columns:
         echo(f"  {name}")
-
-
-def _echo_issue(level: IssueLevel, location: str, message: str) -> None:
-    echo(
-        "  ",
-        (level.name, LEVEL_STYLES[level]),
-        " ",
-        (location, PATH_STYLE),
-        f": {message}",
-    )

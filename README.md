@@ -80,7 +80,7 @@ pip uninstall xlsxreport
 
 The default templates bundled with XlsxReport can be used by name directly after installation. If you want to customize them or store your own templates so they can be used by name, put them in the XlsxReport folder of the local user application data directory, for example "C:/Users/user_name/AppData/Local/XlsxReport" on Windows. Templates in this directory take precedence over bundled templates with the same filename.
 
-The following command prints the path of this directory and creates it if it does not exist yet. Including the `--reveal` flag also opens it in the file explorer:
+The following command prints the path of this directory. Including the `--reveal` flag creates it if it does not exist yet and opens it in the file explorer:
 
 ```shell
 xlsxreport templates dir --reveal
@@ -92,13 +92,13 @@ To list the templates that can be used by name, and whether they are bundled or 
 xlsxreport templates list
 ```
 
-To copy a template, for example a bundled template that you want to customize, run the following command with the template name and the destination, a file or a directory (by default the current directory). Pass the path printed by `xlsxreport templates dir` as destination to store the copy in the application data directory:
+To add a template file to the application data directory so it can be used by name, run:
 
 ```shell
-xlsxreport templates copy maxquant.yaml <destination>
+xlsxreport templates add my_template.yaml
 ```
 
-> _**NOTE:** The `xlsxreport appdir` command is deprecated and will be removed after version 0.2.0. Use the `xlsxreport templates` commands instead._
+> _**NOTE:** The `xlsxreport appdir` command is deprecated. Use the `xlsxreport templates` commands instead._
 
 
 ### Installation when using Anaconda

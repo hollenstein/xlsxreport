@@ -10,15 +10,16 @@ from cyclopts import Parameter
 import xlsxreport.appdir
 from xlsxreport.scripts._app import (
     PATH_STYLE,
+    CommandError,
     echo,
     format_path,
     reveal_path,
 )
 
 DEPRECATION_NOTICE = (
-    "`xlsxreport appdir` is deprecated and will be removed after version 0.2.0. Use "
-    "`xlsxreport templates` instead: `templates dir` prints the template directory, "
-    "`templates list` lists the templates and `templates copy` copies one."
+    "`xlsxreport appdir` is deprecated. Use `xlsxreport templates` instead: "
+    "`templates dir` prints the template directory, `templates list` lists the "
+    "templates and `templates add` adds one."
 )
 
 
@@ -64,6 +65,11 @@ app directory with the '--setup' option.
             echo("Copying missing default table templates to the app directory")
         xlsxreport.appdir.setup_appdir(overwrite_templates=overwrite)
     elif not os.path.isdir(appdir):
+        if reveal:
+            raise CommandError(
+                f"XlsxReport app directory not found at {format_path(appdir)}. "
+                "Run `xlsxreport templates dir --reveal` to create and open it."
+            )
         echo(
             "XlsxReport app directory not found, run `xlsxreport appdir --setup` "
             "to create the app directory."

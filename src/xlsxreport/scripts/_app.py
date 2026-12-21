@@ -15,9 +15,11 @@ from enum import Enum
 from cyclopts import App, CycloptsError, Parameter
 
 from xlsxreport import __version__, get_template_path
+from xlsxreport.validate import IssueLevel, TemplateIssue
 
 PATH_STYLE = "yellow"
 ERROR_STYLE = "red"
+_LEVEL_STYLES = {IssueLevel.ERROR: "bright_red", IssueLevel.WARNING: "bright_blue"}
 
 app = App(
     name="xlsxreport",
@@ -70,6 +72,24 @@ def format_path(path: str | pathlib.Path) -> str:
 def format_count(count: int, noun: str) -> str:
     """Format a non-negative integer count with a singular or plural noun."""
     return f"{count} {noun}{'' if count == 1 else 's'}"
+
+
+def echo_issue(level: IssueLevel, location: str, message: str) -> None:
+    """Write a formatted validation issue line to stdout."""
+    echo(
+        "  ",
+        (level.name, _LEVEL_STYLES[level]),
+        " ",
+        (location, PATH_STYLE),
+        f": {message}",
+    )
+
+
+def echo_template_issues(issues: list[TemplateIssue]) -> None:
+    """Write formatted lines for template validation issues to stdout."""
+    for issue in issues:
+        location = ".".join(str(part) for part in issue.path) or "template"
+        echo_issue(issue.level, location, issue.message)
 
 
 def resolve_template_path(template: str) -> str:
