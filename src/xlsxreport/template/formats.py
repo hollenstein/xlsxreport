@@ -46,6 +46,24 @@ class TableTemplateFormats(UserDict):
         raise_template_issues(self._check({key: item}), f"The {self._label} {key!r}")
         self.data[key] = deepcopy(dict(item))
 
+    def update(self, other: Any = (), /, **kwargs: Any) -> None:
+        """Add or replace several format descriptions at once.
+
+        Args:
+            other: The format descriptions by name, as a mapping or as key-value pairs.
+            **kwargs: Further format descriptions.
+
+        Raises:
+            TemplateError: If any name is not text or any description is not a mapping.
+                The formats are then left unchanged.
+
+        Warns:
+            TemplateWarning: If xlsxwriter does not accept a description.
+        """
+        changes = dict(other, **kwargs)
+        raise_template_issues(self._check(changes), f"The {self._label} update")
+        self.data.update({key: deepcopy(dict(item)) for key, item in changes.items()})
+
     def __ior__(self, other):
         self.update(other)
         return self

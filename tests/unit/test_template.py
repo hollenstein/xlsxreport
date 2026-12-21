@@ -276,6 +276,20 @@ class TestTableTemplateSettings:
                 settings[name] = value
         assert settings.to_dict() == {"column_width": 45}
 
+    @pytest.mark.parametrize("use_update_operator", [False, True])
+    def test_update_with_a_later_invalid_setting_raises_and_applies_none(self, settings, use_update_operator):
+        changes = {"column_width": 10, "freeze_cols": 2, "header_height": "high", "colum_width": 45}
+        with pytest.raises(TemplateError, match="(?s)header_height.*colum_width"):
+            if use_update_operator:
+                settings |= changes
+            else:
+                settings.update(changes)
+        assert settings.to_dict() == {"column_width": 45}
+
+    def test_update_accepts_pairs_and_keyword_arguments(self, settings):
+        settings.update([("column_width", 10)], freeze_cols=2)
+        assert settings.to_dict() == {"column_width": 10, "freeze_cols": 2}
+
     def test_deleting_a_setting_restores_its_default(self, settings):
         del settings["column_width"]
         assert settings["column_width"] == DEFAULT_SETTINGS["column_width"]
@@ -313,6 +327,28 @@ class TestTableTemplateFormats:
             else:
                 formats[key] = value
         assert formats.to_dict() == {"a": self.VALID[name]}
+
+    @pytest.mark.parametrize("use_update_operator", [False, True])
+    def test_update_with_a_later_invalid_format_raises_and_applies_none(self, name, use_update_operator):
+        formats = getattr(TableTemplate(**{name: {"a": self.VALID[name]}}), name)
+        changes = {"a": {}, "b": self.VALID[name], "c": "bold"}
+        with pytest.raises(TemplateError, match="'c'"):
+            if use_update_operator:
+                formats |= changes
+            else:
+                formats.update(changes)
+        assert formats.to_dict() == {"a": self.VALID[name]}
+
+    @pytest.mark.parametrize("use_update_operator", [False, True])
+    def test_update_stores_copies(self, name, use_update_operator):
+        formats = getattr(TableTemplate(**{name: {"a": self.VALID[name]}}), name)
+        changes = {"b": dict(self.VALID[name])}
+        if use_update_operator:
+            formats |= changes
+        else:
+            formats.update(changes)
+        changes["b"]["changed"] = True
+        assert formats.to_dict() == {"a": self.VALID[name], "b": self.VALID[name]}
 
     @pytest.mark.parametrize("use_copy", [False, True])
     def test_description_rejected_by_xlsxwriter_warns_and_is_stored(self, name, use_copy):

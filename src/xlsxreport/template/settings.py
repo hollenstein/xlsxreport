@@ -46,6 +46,24 @@ class TableTemplateSettings(UserDict):
         raise_template_issues(check_setting(key, item), f"The setting {key!r}")
         self.data[key] = item
 
+    def update(self, other: Any = (), /, **kwargs: Any) -> None:
+        """Set several settings at once.
+
+        Args:
+            other: The settings by name, as a mapping or as key-value pairs.
+            **kwargs: Further settings.
+
+        Raises:
+            TemplateError: If any setting is unknown or any value is invalid. The
+                settings are then left unchanged.
+        """
+        changes = dict(other, **kwargs)
+        issues = [
+            issue for key, item in changes.items() for issue in check_setting(key, item)
+        ]
+        raise_template_issues(issues, "The settings update")
+        self.data.update(changes)
+
     def __ior__(self, other):
         self.update(other)
         return self
