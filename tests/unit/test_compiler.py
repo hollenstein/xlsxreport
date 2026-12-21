@@ -1000,6 +1000,11 @@ class TestCompileRemaininColumnSection:
         )
         assert compiled_section.data.empty
 
+    def test_uses_template_column_width_setting(self, table_template, example_table):
+        table_template.settings["column_width"] = 42
+        compiled_section = compiler.compile_remaining_column_section(table_template, [], example_table)
+        assert compiled_section.column_widths == dict.fromkeys(example_table, 42)
+
     def test_template_formats_unchanged_when_compile_raises(self, table_template):
         original_formats = dict(table_template.formats)
         table = pd.DataFrame([[1, 2]], columns=["Dup", "Dup"])

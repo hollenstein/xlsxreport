@@ -447,7 +447,6 @@ def compile_remaining_column_section(
     section_compiler = StandardSectionCompiler(table_template)
     section_template = {
         "columns": selected_cols,
-        "width": DEFAULT_SETTINGS["column_width"],
         "hide_section": True,
     }
     section = section_compiler.compile(section_template, table)[0]

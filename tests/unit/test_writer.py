@@ -128,6 +128,49 @@ class TestSectionWriter_WriteSections:
         header_row = start_row + int(write_supheader)
         assert [cell.value for cell in sheet_rows[header_row]] == self.headers
 
+    def test_keeps_hidden_width_and_collapses_following_column(self):
+        hidden_1 = compiler.CompiledSection(
+            data=pd.DataFrame({"H1": [1], "H2": [2]}),
+            column_widths={"H1": 45, "H2": 45},
+            hide_section=True,
+        )
+        hidden_2 = compiler.CompiledSection(
+            data=pd.DataFrame({"H3": [3]}),
+            column_widths={"H3": 70},
+            hide_section=True,
+        )
+        visible = compiler.CompiledSection(
+            data=pd.DataFrame({"V1": [4], "V2": [5]}),
+            column_widths={"V1": 100, "V2": 100},
+        )
+        trailing_hidden = compiler.CompiledSection(
+            data=pd.DataFrame({"H4": [6]}),
+            column_widths={"H4": 45},
+            hide_section=True,
+        )
+        with ExcelWriteReadTestManager() as excel_manager:
+            writer.SectionWriter(excel_manager.workbook).write_sections(
+                excel_manager.worksheet, [hidden_1, hidden_2, visible, trailing_hidden]
+            )
+        dims = excel_manager.loaded_worksheet.column_dimensions
+        assert (dims["A"].min, dims["A"].max, dims["A"].hidden, dims["A"].outline_level, dims["A"].collapsed) == (
+            1,
+            2,
+            True,
+            1,
+            False,
+        )
+        assert dims["A"].width == pytest.approx(6.42578125)
+        assert (dims["C"].hidden, dims["C"].outline_level, dims["C"].collapsed) == (True, 1, False)
+        assert dims["C"].width == pytest.approx(10.0)
+        assert (dims["D"].hidden, dims["D"].outline_level, dims["D"].collapsed) == (False, 0, True)
+        assert dims["D"].width == pytest.approx(14.28515625)
+        assert (dims["E"].hidden, dims["E"].outline_level, dims["E"].collapsed) == (False, 0, False)
+        assert (dims["F"].hidden, dims["F"].outline_level, dims["F"].collapsed) == (True, 1, False)
+        assert dims["F"].width == pytest.approx(6.42578125)
+        assert (dims["G"].hidden, dims["G"].outline_level, dims["G"].collapsed) == (False, 0, True)
+        assert dims["G"].width == pytest.approx(9.140625)
+
 
 class TestSectionWriter_WriteColumn_Integration:
     """Integration test for writing columns with SectionWriter._write_column."""
@@ -340,7 +383,10 @@ class TestSectionWriter_WriteSection:
         worksheet = self._write_section(compiled_section)
         dimension = worksheet.column_dimensions["A"]
         assert (dimension.min, dimension.max) == (1, 2)
-        assert (dimension.hidden, dimension.outline_level) == ((True, 1) if hide_section else (False, 0))
+        assert (dimension.hidden, dimension.outline_level, dimension.collapsed) == (
+            (True, 1, False) if hide_section else (False, 0, False)
+        )
+        assert dimension.width > 0
 
 
 class TestSectionWriter_CellValues:

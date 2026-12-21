@@ -111,17 +111,24 @@ class SectionWriter:
         _check_sheet_limits(worksheet, sections, values_row, start_column)
         next_column = start_column
         last_value_row = start_row
+        previous_hidden = False
 
         for section in sections:
+            num_columns = section.data.shape[1]
             self._write_section(
                 worksheet=worksheet,
                 section=section,
                 start_row=start_row,
                 start_column=next_column,
                 write_supheader=write_supheader,
+                collapse_first_column=previous_hidden and not section.hide_section,
             )
             last_value_row = max(last_value_row, section.data.shape[0] + header_row)
-            next_column += section.data.shape[1]
+            next_column += num_columns
+            if num_columns > 0:
+                previous_hidden = section.hide_section
+        if previous_hidden and next_column < EXCEL_MAX_COLUMNS:
+            worksheet.set_column(next_column, next_column, options={"collapsed": True})
 
         # TODO - not tested from here on (including calculation of last_value_row)
         if write_supheader:
@@ -144,6 +151,7 @@ class SectionWriter:
         start_row: int,
         start_column: int,
         write_supheader: bool,
+        collapse_first_column: bool = False,
     ) -> None:
         """Write a `CompiledSection` to the workbook."""
         num_values, num_rows = section.data.shape
@@ -162,6 +170,15 @@ class SectionWriter:
                 supheader_format=section.supheader_format,
             )
         for column_position, column in enumerate(section.data.columns):
+            if section.hide_section:
+                column_options: dict[str, bool | int] | None = {
+                    "level": 1,
+                    "hidden": True,
+                }
+            elif collapse_first_column and column_position == 0:
+                column_options = {"collapsed": True}
+            else:
+                column_options = None
             self._write_column(
                 worksheet=worksheet,
                 row=header_row,
@@ -172,6 +189,7 @@ class SectionWriter:
                 values_format=section.column_formats[column],
                 conditional_format=section.column_conditional_formats[column],
                 column_width=section.column_widths[column],
+                column_options=column_options,
             )
         if section.section_conditional_format and num_values > 0:
             worksheet.conditional_format(
@@ -180,12 +198,6 @@ class SectionWriter:
                 values_row + num_values - 1,
                 start_column + num_rows - 1,
                 section.section_conditional_format,
-            )
-        if section.hide_section:
-            worksheet.set_column(
-                start_column,
-                start_column + num_rows - 1,
-                options={"level": 1, "collapsed": True, "hidden": True},
             )
 
     def _write_supheader(
@@ -222,6 +234,7 @@ class SectionWriter:
         values_format: dict[str, float | str | bool],
         conditional_format: dict[str, float | str | bool],
         column_width: float,
+        column_options: dict[str, bool | int] | None = None,
     ) -> None:
         """Write a column to the workbook."""
         header_xlsx_format = self.get_xlsx_format(header_format)
@@ -229,7 +242,9 @@ class SectionWriter:
         _write_cell(worksheet, row, column, header, header_xlsx_format, header)
         for value_row, value in enumerate(values, start=row + 1):
             _write_cell(worksheet, value_row, column, value, values_xlsx_format, header)
-        worksheet.set_column_pixels(column, column, column_width)
+        worksheet.set_column_pixels(
+            column, column, column_width, options=column_options
+        )
         if conditional_format and len(values) > 0:
             worksheet.conditional_format(
                 row + 1, column, row + len(values), column, conditional_format
