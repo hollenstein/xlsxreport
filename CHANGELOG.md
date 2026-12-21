@@ -12,6 +12,8 @@
 - Compiling a table emits a `UserWarning` when the table has an index that is not written to the report: a named index, a `MultiIndex` or an index of values that are not integers. Call `table.reset_index()` to keep it.
 - `xlsxreport templates` commands: `templates list` lists the templates that can be used by name and whether they are bundled or in the user template directory (the application data directory), noting when a user template overrides a bundled one. `templates copy NAME [DEST]` copies a template to a file or directory, by default the current directory, and replaces an existing file only with `--overwrite`. `templates dir` prints the user template directory, creates it if it does not exist, and opens it with `--reveal`.
 - `xlsxreport inspect TABLE` shows the name, data type and missing values of each column of a table, without showing the values of the table. With `--json`, it prints them as JSON.
+- `xlsxreport validate TEMPLATE --table TABLE` also shows how the template fits a table: the columns that each section writes with their headers, the template columns that the table doesn't have (with similar column names as suggestions), and the table columns that no section uses. Only the column names of the table are read. A template that matches no column gives a warning.
+- `xlsxreport validate --json` prints the errors and warnings of the template, and the match with the table, as JSON.
 - `xlsxreport --version` prints the installed version.
 - `TemplateSection` can be edited like a dictionary: `del`, `pop`, `setdefault`, `update`, `keys`, `len` and iteration work. Each change is checked, and an invalid change raises a `TemplateError` and leaves the section unchanged. `update` checks all its changes together, so one call can change the kind of a section and set parameters that only the new kind allows.
 - `TableTemplate.copy()` and `TemplateSection.copy()` return a copy that is independent of the original.
@@ -39,6 +41,7 @@
 - Breaking: `template.sections[key]` raises a `TypeError` when `key` is neither a name nor an index, for example `1.5`. Before, it returned `None`.
 - Breaking: compiling a table checks the whole template first and raises a `TemplateError` that lists all its errors, for example after `template.sections["Intensity"]["labels"].append(1)`. Before, such a change inside a nested value made compiling fail later with another error, or wrote a wrong report.
 - The template check emits a `TemplateWarning` when xlsxwriter does not accept the `header_format` or `supheader_format` of a section, also in `xlsxreport validate`. The warning about an invalid format while a report is written is now a `TemplateWarning` too.
+- `xlsxreport compile` and `xlsxreport validate` exit with 2 instead of 1 when the template does not exist.
 - `xlsxreport compile` exits with 1 and lists the errors of an invalid template, each with the parameter it concerns, instead of showing a traceback. The template is checked before the table is read.
 - Breaking: `xlsxreport compile -o/--outfile` takes the path of the report file. A relative path is relative to the current directory; before, `-o` took a file name that was placed next to the input file. Without `-o`, the report is still written next to the input file.
 - Breaking: `xlsxreport compile` reads an input file that ends in `.csv` with a comma as separator, unless `-s/--sep` is given. Before, every file was read with a tab by default.
@@ -49,6 +52,7 @@
 - On Windows, wildcards (`*`), `~` and `%VAR%` in CLI arguments are no longer expanded by the program.
 
 ### Fixes
+- `xlsxreport validate` exits with 1 and prints an error when the template file is not a text file with UTF-8 encoding, instead of showing a traceback.
 - Hidden columns now keep their width when expanded in Excel, and the collapsed flag moves to the column after the hidden group. Remaining columns added by `append_remaining_columns` now use the template's `column_width` setting instead of the default width.
 - `update` and `|=` on `template.settings`, `template.formats` and `template.conditional_formats` check all entries first. If any entry is invalid, they raise one `TemplateError` that lists every error and leave the template unchanged. Before, the entries in front of the invalid one were already applied.
 - `template.sections.insert` raises a `ValueError` when a section with the given name already exists, as `duplicate` does, and leaves the sections unchanged. Before, it either replaced the parameters of the existing section without moving it, or moved the existing section and ignored the new parameters, depending on the position.

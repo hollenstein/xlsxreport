@@ -115,9 +115,9 @@ class TestCompileCommand:
         assert result.exit_code == 2
         assert "--unknown" in result.stderr
 
-    def test_missing_template_exits_with_1(self, run_cli, table):
+    def test_missing_template_exits_with_2(self, run_cli, table):
         result = run_cli("compile", table, "missing.yaml")
-        assert result.exit_code == 1
+        assert result.exit_code == 2
         assert "missing.yaml" in result.stderr
 
     def test_reveal_opens_the_report(self, run_cli, table, monkeypatch):
@@ -171,9 +171,9 @@ class TestValidateCommand:
         assert result.exit_code == 0, result.stdout
         assert "Template is valid" in result.stdout
 
-    def test_missing_template_exits_with_1(self, run_cli):
+    def test_missing_template_exits_with_2(self, run_cli):
         result = run_cli("validate", "missing.yaml")
-        assert result.exit_code == 1
+        assert result.exit_code == 2
         assert "missing.yaml" in result.stderr
 
     @pytest.mark.parametrize("options", [[], ["--strict"]])
@@ -191,6 +191,130 @@ class TestValidateCommand:
         result = run_cli("validate", warning_template, *options)
         assert result.exit_code == exit_code
         assert "used 'groups' for 'sections'" in result.stdout
+
+    def test_template_that_is_not_utf8_exits_with_1(self, run_cli, tmp_path):
+        (tmp_path / "binary.yaml").write_bytes(b"\xff\xfe")
+        result = run_cli("validate", tmp_path / "binary.yaml")
+        assert result.exit_code == 1
+        assert "binary.yaml" in result.stderr
+
+    @pytest.mark.parametrize(
+        "content, level, exit_code",
+        [("sections: {}\n", None, 0), ("groups: {}\n", "warning", 0), ("sections: [unclosed", "error", 1)],
+    )
+    def test_json_holds_only_the_issues_without_table(self, run_cli, tmp_path, content, level, exit_code):
+        template = tmp_path / "template.yaml"
+        template.write_text(content, encoding="utf-8")
+        result = run_cli("validate", template, "--json")
+        assert result.exit_code == exit_code
+        output = json.loads(result.stdout)
+        assert list(output) == ["issues", "table_match"]
+        assert [issue["level"] for issue in output["issues"]] == ([level] if level else [])
+        assert all(list(issue) == ["level", "path", "message"] for issue in output["issues"])
+        assert output["table_match"] is None
+
+
+class TestValidateCommandWithTable:
+    @pytest.fixture()
+    def fit_table(self, tmp_path: Path) -> Path:
+        path = tmp_path / "fit.csv"
+        path.write_text("Protein ID,Intensity A,Extra\nsecret,1,2\n", encoding="utf-8")
+        return path
+
+    @pytest.fixture()
+    def fit_template(self, tmp_path: Path) -> Path:
+        path = tmp_path / "fit.yaml"
+        path.write_text(
+            "sections:\n"
+            "  ids: {columns: [Protein ID, Protein IDs, Unknown]}\n"
+            "  values: {tag: ^Intensity, remove_tag: true}\n"
+            "groups: {}\n",
+            encoding="utf-8",
+        )
+        return path
+
+    def test_shows_matched_missing_and_unused_columns(self, run_cli, fit_template, fit_table):
+        result = run_cli("validate", fit_template, "--table", fit_table)
+        assert result.exit_code == 0, result.stderr
+        lines = [line.strip() for line in result.stdout.splitlines()]
+        assert "Protein ID -> Protein ID" in lines
+        assert "Intensity A -> A" in lines
+        assert "Not in the table: Protein IDs (did you mean 'Protein ID'?)" in lines
+        assert "Not in the table: Unknown" in lines
+        assert lines[-1] == "Extra"
+        assert "secret" not in result.stdout
+
+    def test_json_holds_issues_and_table_match(self, run_cli, fit_template, fit_table):
+        result = run_cli("validate", fit_template, "--table", fit_table, "--json")
+        assert result.exit_code == 0, result.stderr
+        output = json.loads(result.stdout)
+        assert [issue["path"] for issue in output["issues"]] == [["groups"]]
+        assert output["table_match"] == {
+            "sections": [
+                {
+                    "name": "ids",
+                    "matched": [{"name": "Protein ID", "header": "Protein ID"}],
+                    "unmatched": [
+                        {"name": "Protein IDs", "similar_columns": ["Protein ID"]},
+                        {"name": "Unknown", "similar_columns": []},
+                    ],
+                },
+                {"name": "values", "matched": [{"name": "Intensity A", "header": "A"}], "unmatched": []},
+            ],
+            "unused_columns": ["Extra"],
+            "warnings": [],
+        }
+
+    def test_template_warning_is_reported_once(self, run_cli, fit_template, fit_table):
+        result = run_cli("validate", fit_template, "--table", fit_table)
+        assert (result.stdout + result.stderr).count("used 'groups' for 'sections'") == 1
+
+    @pytest.mark.parametrize("options, exit_code", [([], 0), (["--strict"], 1)])
+    def test_template_that_matches_no_column_gives_a_table_warning(
+        self, run_cli, tmp_path, fit_table, options, exit_code
+    ):
+        template = tmp_path / "other.yaml"
+        template.write_text("sections: {ids: {columns: [Unknown]}}\n", encoding="utf-8")
+        result = run_cli("validate", template, "--table", fit_table, *options)
+        assert result.exit_code == exit_code
+        assert "WARNING" in result.stdout
+        result = run_cli("validate", template, "--table", fit_table, "--json", *options)
+        assert result.exit_code == exit_code
+        output = json.loads(result.stdout)
+        assert output["issues"] == []
+        assert len(output["table_match"]["warnings"]) == 1
+
+    def test_table_is_not_read_if_the_template_has_errors(self, run_cli, tmp_path):
+        (tmp_path / "empty.tsv").write_text("", encoding="utf-8")
+        (tmp_path / "broken.yaml").write_text("sections: [unclosed", encoding="utf-8")
+        args = ["validate", tmp_path / "broken.yaml", "--table", tmp_path / "empty.tsv"]
+        result = run_cli(*args)
+        assert (result.exit_code, result.stderr) == (1, "")
+        assert "Invalid YAML at line 1" in result.stdout
+        result = run_cli(*args, "--json")
+        assert (result.exit_code, result.stderr) == (1, "")
+        output = json.loads(result.stdout)
+        assert [issue["level"] for issue in output["issues"]] == ["error"]
+        assert output["table_match"] is None
+
+    def test_section_with_the_same_column_twice_exits_with_1(self, run_cli, tmp_path, fit_table):
+        template = tmp_path / "twice.yaml"
+        template.write_text("sections: {ids: {columns: [Extra, Extra]}}\n", encoding="utf-8")
+        result = run_cli("validate", template, "--table", fit_table)
+        assert result.exit_code == 1
+        assert "'Extra'" in result.stderr
+
+    def test_sep_is_used_for_the_table(self, run_cli, tmp_path, fit_template):
+        table = tmp_path / "semicolon.csv"
+        table.write_text("Protein ID;Extra\n", encoding="utf-8")
+        result = run_cli("validate", fit_template, "--table", table, "--sep", ";")
+        assert result.exit_code == 0, result.stderr
+        assert "Protein ID -> Protein ID" in result.stdout
+
+    def test_sep_without_table_exits_with_2(self, run_cli, fit_template):
+        result = run_cli("validate", fit_template, "--sep", ";")
+        assert result.exit_code == 2
+        assert "--table" in result.stderr
 
 
 class TestInspectCommand:
@@ -405,7 +529,8 @@ class TestCliSharedBehavior:
         "args, exit_code",
         [
             (["compile", "--unknown"], 2),
-            (["validate", "missing.yaml"], 1),
+            (["validate", "missing.yaml"], 2),
+            (["inspect", TESTDATA / "report.xlsx"], 1),
         ],
     )
     def test_errors_print_single_error_line_to_stderr_only(self, run_cli, args, exit_code):

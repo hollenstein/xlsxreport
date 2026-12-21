@@ -10,7 +10,7 @@ import subprocess
 import sys
 from enum import Enum
 
-from cyclopts import App, Parameter
+from cyclopts import App, CycloptsError, Parameter
 
 from xlsxreport import __version__, get_template_path
 
@@ -66,7 +66,7 @@ def format_path(path: str | pathlib.Path) -> str:
 
 
 def resolve_template_path(template: str) -> str:
-    """Resolve a template path or filename, raising `CommandError` if not found.
+    """Resolve a template path or filename, raising `CycloptsError` if not found.
 
     Args:
         template: File path or template filename to resolve.
@@ -75,14 +75,14 @@ def resolve_template_path(template: str) -> str:
         Path to the resolved template file.
 
     Raises:
-        CommandError: If the template cannot be found at the given path, in the
+        CycloptsError: If the template cannot be found at the given path, in the
             user template directory, or among the bundled templates.
     """
     try:
         return get_template_path(template)
     except FileNotFoundError as error:
-        raise CommandError(
-            f"Invalid value for 'TEMPLATE': {format_path(template)} does not exist."
+        raise CycloptsError(
+            msg=f"Invalid value for 'TEMPLATE': {format_path(template)} does not exist."
         ) from error
 
 
