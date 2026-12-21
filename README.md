@@ -92,6 +92,18 @@ To list the templates that can be used by name, and whether they are bundled or 
 xlsxreport templates list
 ```
 
+To start a new template from the bundled starter template, run:
+
+```shell
+xlsxreport init
+```
+
+To copy and customize an existing bundled or user template (for example `maxquant.yaml`), run:
+
+```shell
+xlsxreport init --from maxquant.yaml -o my_maxquant.yaml
+```
+
 To add a template file to the application data directory so it can be used by name, run:
 
 ```shell
@@ -121,7 +133,7 @@ For more information about the **command line interface**, you can run the follo
 xlsxreport --help
 ```
 
-To get help for a specific command (`compile`, `inspect`, `templates`, or `validate`), you can run:
+To get help for a specific command (`compile`, `init`, `inspect`, `templates`, or `validate`), you can run:
 
 ```shell
 xlsxreport <command> --help

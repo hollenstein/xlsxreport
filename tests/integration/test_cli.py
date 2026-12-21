@@ -15,12 +15,14 @@ from typing import NamedTuple
 import openpyxl
 import pandas as pd
 import pytest
+import yaml
 
 import xlsxreport
 import xlsxreport.appdir
+from xlsxreport.schemas import DEFAULT_SETTINGS, SectionCategory, identify_section_category
 from xlsxreport.scripts import _app
 from xlsxreport.scripts.cli import main
-from xlsxreport.validate import IssueLevel, TemplateIssue
+from xlsxreport.validate import IssueLevel, TemplateIssue, check_template
 
 TESTDATA = Path(__file__).parent / "testdata"
 TABLE = TESTDATA / "table.tsv"
@@ -604,6 +606,128 @@ class TestTemplatesAddCommand:
         assert (appdir / "warn.yaml").read_bytes() == warning_template.read_bytes()
 
 
+class TestInitCommand:
+    def test_writes_valid_starter_template_with_default_settings(self, run_cli, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        result = run_cli("init")
+        assert result.exit_code == 0, result.stderr
+        target = tmp_path / "template.yaml"
+        assert target.is_file()
+        assert check_template(target) == []
+        document = yaml.safe_load(target.read_text(encoding="utf-8"))
+        assert document["settings"] == DEFAULT_SETTINGS
+
+    def test_starter_section_examples_are_valid_when_uncommented(self, run_cli, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        assert run_cli("init").exit_code == 0
+        lines = (tmp_path / "template.yaml").read_text(encoding="utf-8").splitlines()
+        uncommented = [line.replace("  # ", "  ", 1) if line.startswith("  # ") else line for line in lines]
+        target = tmp_path / "uncommented.yaml"
+        target.write_text("\n".join(uncommented) + "\n", encoding="utf-8")
+        assert check_template(target) == []
+        document = yaml.safe_load(target.read_text(encoding="utf-8"))
+        categories = {identify_section_category(section) for section in document["sections"].values()}
+        assert categories == {
+            SectionCategory.STANDARD,
+            SectionCategory.TAG,
+            SectionCategory.LABEL_TAG,
+            SectionCategory.COMPARISON,
+        }
+
+    def test_starter_template_is_not_in_templates_list(self, run_cli):
+        result = run_cli("templates", "list", "--json")
+        assert result.exit_code == 0, result.stderr
+        names = [entry["name"] for entry in json.loads(result.stdout)["templates"]]
+        assert "starter_template.yaml" not in names
+
+    @pytest.mark.parametrize("source_kind", ["bundled", "user", "path"])
+    def test_from_copies_template_and_preserves_comments(self, run_cli, tmp_path, appdir, monkeypatch, source_kind):
+        monkeypatch.chdir(tmp_path)
+        if source_kind == "bundled":
+            arg: str | Path = "maxquant.yaml"
+            expected = (BUNDLED_TEMPLATE_DIR / "maxquant.yaml").read_text(encoding="utf-8")
+        elif source_kind == "user":
+            appdir.mkdir()
+            user_file = appdir / "mine.yaml"
+            user_file.write_text("# user comment\nsections: {}\n", encoding="utf-8")
+            arg = "mine.yaml"
+            expected = "# user comment\nsections: {}\n"
+        else:
+            source_file = tmp_path / "source.yaml"
+            source_file.write_text("# local comment\nsections: {}\n", encoding="utf-8")
+            arg = source_file
+            expected = "# local comment\nsections: {}\n"
+
+        result = run_cli("init", "--from", arg)
+        assert result.exit_code == 0, result.stderr
+        assert (tmp_path / "template.yaml").read_text(encoding="utf-8") == expected
+
+    def test_outfile_writes_to_given_path(self, run_cli, tmp_path):
+        target = tmp_path / "custom.yaml"
+        result = run_cli("init", "-o", target)
+        assert result.exit_code == 0, result.stderr
+        assert target.is_file()
+
+    @pytest.mark.parametrize(
+        "outfile, message",
+        [
+            ("missing/template.yaml", "Output directory does not exist"),
+            ("missing/", "is a directory"),
+        ],
+    )
+    def test_unusable_outfile_exits_with_2(self, run_cli, tmp_path, monkeypatch, outfile, message):
+        monkeypatch.chdir(tmp_path)
+        result = run_cli("init", "-o", outfile)
+        assert result.exit_code == 2
+        assert message in result.stderr
+
+    def test_existing_file_requires_overwrite(self, run_cli, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        target = tmp_path / "template.yaml"
+        target.write_text("existing", encoding="utf-8")
+
+        refused = run_cli("init")
+        assert refused.exit_code == 2
+        assert "--overwrite" in refused.stderr
+        assert target.read_text(encoding="utf-8") == "existing"
+
+        replaced = run_cli("init", "--overwrite")
+        assert replaced.exit_code == 0, replaced.stderr
+        assert check_template(target) == []
+
+    def test_missing_from_template_exits_with_2(self, run_cli, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        result = run_cli("init", "--from", "missing.yaml")
+        assert result.exit_code == 2
+        assert "--from" in result.stderr
+        assert "missing.yaml" in result.stderr
+        assert not (tmp_path / "template.yaml").exists()
+
+    def test_unwritable_target_exits_with_1(self, run_cli, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        target = tmp_path / "template.yaml"
+        target.write_text("existing", encoding="utf-8")
+        target.chmod(stat.S_IREAD)
+        try:
+            if sys.platform != "win32" and os.geteuid() == 0:
+                pytest.skip("root ignores read-only file permissions")
+            result = run_cli("init", "--overwrite")
+            assert result.exit_code == 1
+            assert target.name in result.stderr
+            assert target.read_text(encoding="utf-8") == "existing"
+        finally:
+            target.chmod(stat.S_IREAD | stat.S_IWRITE)
+
+    def test_copying_onto_itself_exits_with_2(self, run_cli, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        source = tmp_path / "template.yaml"
+        source.write_text("# keep\nsections: {}\n", encoding="utf-8")
+        result = run_cli("init", "--from", source, "--overwrite")
+        assert result.exit_code == 2
+        assert "same file" in result.stderr
+        assert source.read_text(encoding="utf-8") == "# keep\nsections: {}\n"
+
+
 class TestTemplatesDirCommand:
     @pytest.mark.parametrize("options, created, launched", [([], False, []), (["--reveal"], True, [True])])
     def test_prints_appdir_and_creates_only_with_reveal(self, run_cli, appdir, monkeypatch, options, created, launched):
@@ -630,6 +754,7 @@ class TestCliSharedBehavior:
             ["--help"],
             ["-h"],
             ["compile", "--help"],
+            ["init", "--help"],
             ["inspect", "--help"],
             ["validate", "--help"],
             ["templates", "--help"],

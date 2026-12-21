@@ -92,11 +92,13 @@ def echo_template_issues(issues: list[TemplateIssue]) -> None:
         echo_issue(issue.level, location, issue.message)
 
 
-def resolve_template_path(template: str) -> str:
+def resolve_template_path(template: str, *, param_name: str = "TEMPLATE") -> str:
     """Resolve a template path or filename, raising `CycloptsError` if not found.
 
     Args:
         template: File path or template filename to resolve.
+        param_name: Parameter name shown in the error message. Defaults to
+            `'TEMPLATE'`.
 
     Returns:
         Path to the resolved template file.
@@ -109,8 +111,36 @@ def resolve_template_path(template: str) -> str:
         return get_template_path(template)
     except FileNotFoundError as error:
         raise CycloptsError(
-            msg=f"Invalid value for 'TEMPLATE': {format_path(template)} does not exist."
+            msg=(
+                f"Invalid value for '{param_name}': "
+                f"{format_path(template)} does not exist."
+            )
         ) from error
+
+
+def check_outfile_path(path: str, *, label: str, example: str) -> None:
+    """Validate that an output file path is not a directory and its parent exists.
+
+    Args:
+        path: Output file path given on the command line.
+        label: Noun describing the file, such as `'report'` or `'output'`.
+        example: Example file path included in the directory error message.
+
+    Raises:
+        CycloptsError: If `path` is a directory or its parent directory is missing.
+    """
+    if path.endswith(("/", "\\")) or pathlib.Path(path).is_dir():
+        raise CycloptsError(
+            msg=(
+                f"The {label} path {format_path(path)} is a directory. Give "
+                f"the path of the {label} file, for example '{example}'."
+            )
+        )
+    parent = pathlib.Path(path).parent
+    if not parent.is_dir():
+        raise CycloptsError(
+            msg=f"Output directory does not exist: {format_path(parent)}"
+        )
 
 
 @contextmanager

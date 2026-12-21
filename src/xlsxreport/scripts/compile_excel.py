@@ -6,7 +6,7 @@ import pathlib
 from typing import Annotated
 
 import xlsxwriter.exceptions  # type: ignore
-from cyclopts import CycloptsError, Parameter, validators
+from cyclopts import Parameter, validators
 from cyclopts.types import ExistingFile
 
 from xlsxreport import (
@@ -19,6 +19,7 @@ from xlsxreport import (
 from xlsxreport.scripts._app import (
     PATH_STYLE,
     CommandError,
+    check_outfile_path,
     echo,
     format_count,
     format_path,
@@ -73,18 +74,7 @@ use only those rows, and problems in later rows stay hidden.
     report_path = _get_report_output_path(
         infile, outfile, outpath, preview=nrows is not None
     )
-    if report_path.endswith(("/", "\\")) or pathlib.Path(report_path).is_dir():
-        raise CycloptsError(
-            msg=(
-                f"The report path {format_path(report_path)} is a directory. Give "
-                "the path of the report file, for example 'reports/table.report.xlsx'."
-            )
-        )
-    report_parent = pathlib.Path(report_path).parent
-    if not report_parent.is_dir():
-        raise CycloptsError(
-            msg=f"Output directory does not exist: {format_path(report_parent)}"
-        )
+    check_outfile_path(report_path, label="report", example="reports/table.report.xlsx")
     template_path = resolve_template_path(template)
 
     echo("Generating formatted Excel report:")

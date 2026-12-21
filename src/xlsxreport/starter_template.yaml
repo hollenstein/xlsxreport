@@ -1,0 +1,119 @@
+%YAML 1.2
+---
+
+# Starter template for xlsxreport.
+# Uncomment and edit the example sections below to match your table columns.
+# Use `xlsxreport inspect TABLE` to see column names and types,
+# `xlsxreport validate TEMPLATE --table TABLE` to check the match,
+# and `xlsxreport compile TABLE TEMPLATE --nrows 100` for a quick preview.
+
+sections:
+  ## Standard section: selects columns by exact name, in the given order.
+  # details:
+  #   columns: ["ID", "Name", "Date", "Score"]
+  #   format: "str"
+  #   column_format:
+  #     "Date": "date"
+  #     "Score": "float"
+  #   column_conditional_format:
+  #     "Score": "data_bar"
+  #   width: 80
+
+  ## Tag section: selects columns whose names match a regular expression.
+  # measurements:
+  #   tag: "^Value "
+  #   format: "float"
+  #   conditional_format: "heatmap"
+  #   supheader: "Values"
+  #   supheader_format: {"fg_color": "#d9e2f3"}
+  #   header_format: {"rotation": 90}  # increase header_height in settings for rotated text
+  #   remove_tag: true
+  #   log2: false
+  #   border: true
+
+  ## Label tag section: selects columns matching a regex, filtered and ordered by labels.
+  # selected_measurements:
+  #   tag: "^Normalized "
+  #   labels: ["Sample A", "Sample B"]
+  #   format: "float"
+  #   conditional_format: "heatmap"
+  #   supheader: "Normalized values"
+  #   remove_tag: true
+  #   border: true
+
+  ## Comparison section: groups columns such as 'P-value A vs B' by the compared conditions.
+  ## `tag` is literal text; `columns` lists the comparison types.
+  # comparisons:
+  #   tag: " vs "
+  #   columns: ["logFC", "P-value"]
+  #   # replace_comparison_tag: " / "  # optional: replace `tag` in headers/supheaders
+  #   format: "float"
+  #   column_format:
+  #     "P-value": "scientific"
+  #   column_conditional_format:
+  #     "logFC": "heatmap"
+  #   border: true
+
+formats:
+  str: {"align": "left"}
+  int: {"align": "center", "num_format": "0"}
+  float: {"align": "center", "num_format": "0.00"}
+  scientific: {"align": "center", "num_format": "0.00E+00"}
+  date: {"align": "center", "num_format": "yyyy-mm-dd"}
+  header:
+    bold: true
+    align: "center"
+    valign: "vcenter"
+    top: 2
+    bottom: 2
+    text_wrap: true
+  supheader:
+    bold: true
+    align: "center"
+    valign: "vcenter"
+    bottom: 2
+    left: 2
+    right: 2
+    text_wrap: true
+
+conditional_formats:
+  heatmap:
+    type: "3_color_scale"
+    min_type: "min"
+    min_color: "#2c7bb6"
+    mid_type: "percentile"
+    mid_value: 50
+    mid_color: "#ffffbf"
+    max_type: "max"
+    max_color: "#f25540"
+  scale:
+    type: "2_color_scale"
+    min_type: "num"
+    min_value: 0
+    min_color: "#ffffbf"
+    max_type: "percentile"
+    max_value: 99
+    max_color: "#f25540"
+  data_bar:
+    type: "data_bar"
+    bar_direction: "left"
+    bar_color: "#abd9e9"
+    bar_border_color: "#2c7bb6"
+    bar_solid: true
+    data_bar_2010: true
+    min_type: "num"
+    min_value: 0
+    max_type: "num"
+    max_value: 100
+
+settings:
+  supheader_height: 20
+  header_height: 20
+  column_width: 64
+  log2_tag: ""
+  append_remaining_columns: false
+  write_supheader: false  # set to true to show section supheaders
+  evaluate_log2_transformation: false
+  remove_duplicate_columns: true
+  add_autofilter: true
+  freeze_cols: 1
