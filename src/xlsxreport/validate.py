@@ -33,6 +33,7 @@ from xlsxreport.exceptions import TemplateError, TemplateWarning
 from xlsxreport.schemas import (
     MAIN_SECTIONS,
     SECTION_CATEGORY_SCHEMAS,
+    SECTION_KIND_NAMES,
     SETTINGS_SCHEMA,
     SectionCategory,
     identify_section_category,
@@ -402,11 +403,15 @@ _RENAMED_SECTION_PARAMS = {"hide_section": "hidden"}
 _ALL_SECTION_PARAMS = {
     name for schema in SECTION_CATEGORY_SCHEMAS.values() for name in schema
 }
+_SELECTING_PARAMS_TEXT = {
+    SectionCategory.STANDARD: "'columns'",
+    SectionCategory.TAG: "'tag'",
+    SectionCategory.LABEL_TAG: "'tag' and 'labels'",
+    SectionCategory.COMPARISON: "'tag' and 'columns'",
+}
 _SECTION_KIND_DESCRIPTIONS = {
-    SectionCategory.STANDARD: "a standard section (with 'columns')",
-    SectionCategory.TAG: "a tag section (with 'tag')",
-    SectionCategory.LABEL_TAG: "a label tag section (with 'tag' and 'labels')",
-    SectionCategory.COMPARISON: "a comparison section (with 'tag' and 'columns')",
+    category: f"a {name} (with {_SELECTING_PARAMS_TEXT[category]})"
+    for category, name in SECTION_KIND_NAMES.items()
 }
 
 

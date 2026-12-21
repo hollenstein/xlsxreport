@@ -8,6 +8,10 @@ This module is the single source of truth for the template parameters:
 - `SectionCategory` and `SECTION_CATEGORY_SCHEMAS`: Define the kinds of entries within
   the "sections" main section and the parameters each kind allows.
   `identify_section_category` finds the kind of an entry from its selecting parameters.
+  `SECTION_KIND_NAMES` holds the names of the kinds for users.
+
+Each parameter has a description for users under the rule `meta`, which cerberus
+ignores. `xlsxreport.template_reference` returns the parameters with their descriptions.
 """
 
 from __future__ import annotations
@@ -23,17 +27,100 @@ MAIN_SECTIONS: tuple[str, ...] = (
     "settings",
 )
 
-SETTINGS_SCHEMA: dict[str, dict[str, str | float | bool]] = {
-    "supheader_height": {"type": "float", "min": 0, "default": 20},
-    "header_height": {"type": "float", "min": 0, "default": 20},
-    "column_width": {"type": "float", "min": 0, "default": 64},
-    "log2_tag": {"type": "string", "default": ""},
-    "append_remaining_columns": {"type": "boolean", "default": False},
-    "write_supheader": {"type": "boolean", "default": False},
-    "evaluate_log2_transformation": {"type": "boolean", "default": False},
-    "remove_duplicate_columns": {"type": "boolean", "default": True},
-    "add_autofilter": {"type": "boolean", "default": True},
-    "freeze_cols": {"type": "integer", "min": 0, "default": 1},
+SETTINGS_SCHEMA: dict[str, dict[str, Any]] = {
+    "supheader_height": {
+        "type": "float",
+        "min": 0,
+        "default": 20,
+        "meta": {"description": "Height of the supheader row in pixels."},
+    },
+    "header_height": {
+        "type": "float",
+        "min": 0,
+        "default": 20,
+        "meta": {"description": "Height of the header row in pixels."},
+    },
+    "column_width": {
+        "type": "float",
+        "min": 0,
+        "default": 64,
+        "meta": {
+            "description": (
+                "Default width of each column in pixels. The section parameter 'width' "
+                "overrides it."
+            )
+        },
+    },
+    "log2_tag": {
+        "type": "string",
+        "default": "",
+        "meta": {
+            "description": (
+                "Text added to the end of the headers and the supheader of sections "
+                "with 'log2: true'. If the section also has 'remove_tag: true', it is "
+                "added only to the supheader."
+            )
+        },
+    },
+    "append_remaining_columns": {
+        "type": "boolean",
+        "default": False,
+        "meta": {
+            "description": (
+                "If true, the table columns that no section selects are written as a "
+                "hidden group at the end of the sheet."
+            )
+        },
+    },
+    "write_supheader": {
+        "type": "boolean",
+        "default": False,
+        "meta": {
+            "description": (
+                "If true, a row with the supheaders of the sections is written above "
+                "the header row."
+            )
+        },
+    },
+    "evaluate_log2_transformation": {
+        "type": "boolean",
+        "default": False,
+        "meta": {
+            "description": (
+                "If true, 'log2' does not transform a section whose values are all 64 "
+                "or smaller, because they are assumed to be log-transformed already. "
+                "Use with caution."
+            )
+        },
+    },
+    "remove_duplicate_columns": {
+        "type": "boolean",
+        "default": True,
+        "meta": {
+            "description": (
+                "If true, a column that several sections select is written only in the "
+                "first of them."
+            )
+        },
+    },
+    "add_autofilter": {
+        "type": "boolean",
+        "default": True,
+        "meta": {
+            "description": ("If true, an Excel autofilter is added to the header row.")
+        },
+    },
+    "freeze_cols": {
+        "type": "integer",
+        "min": 0,
+        "default": 1,
+        "meta": {
+            "description": (
+                "Number of columns at the left that stay visible when scrolling, "
+                "together with the header rows. With 0, nothing is frozen."
+            )
+        },
+    },
 }
 
 DEFAULT_SETTINGS: dict[str, Any] = {
@@ -42,47 +129,251 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 
 
 OPTIONAL_SECTION_PARAMS: dict[str, dict] = {
-    "format": {"type": "string"},
-    "column_format": {"type": "dict"},
-    "conditional_format": {"type": "string"},
-    "column_conditional_format": {"type": "dict"},
-    "header_format": {"type": "dict"},
-    "supheader": {"type": "string"},
-    "supheader_format": {"type": "dict"},
-    "width": {"type": "float"},
-    "min_section_width": {"type": "float", "min": 0},
-    "border": {"type": "boolean", "default": False},
-    "hidden": {"type": "boolean", "default": False},
+    "format": {
+        "type": "string",
+        "meta": {
+            "description": (
+                "Name of the format for all columns of the section, defined in "
+                "'formats'."
+            )
+        },
+    },
+    "column_format": {
+        "type": "dict",
+        "meta": {
+            "description": (
+                "Formats of individual columns, as column names with format names "
+                "defined in 'formats'. Overrides 'format'. In a comparison section, "
+                "use the entries of 'columns' instead of column names."
+            )
+        },
+    },
+    "conditional_format": {
+        "type": "string",
+        "meta": {
+            "description": (
+                "Name of the conditional format applied to all values of the section "
+                "together, defined in 'conditional_formats'. In a comparison section, "
+                "it applies to each comparison group."
+            )
+        },
+    },
+    "column_conditional_format": {
+        "type": "dict",
+        "meta": {
+            "description": (
+                "Conditional formats of individual columns, as column names with names "
+                "defined in 'conditional_formats'. In a comparison section, use the "
+                "entries of 'columns' instead of column names."
+            )
+        },
+    },
+    "header_format": {
+        "type": "dict",
+        "meta": {
+            "description": (
+                "Format properties for the headers of the section, added to the format "
+                "named 'header'."
+            )
+        },
+    },
+    "supheader": {
+        "type": "string",
+        "meta": {
+            "description": (
+                "Text in a merged cell above the headers of the section. Written only "
+                "with the setting 'write_supheader: true'. Has no effect in a "
+                "comparison section, which uses the compared conditions."
+            )
+        },
+    },
+    "supheader_format": {
+        "type": "dict",
+        "meta": {
+            "description": (
+                "Format properties for the supheader of the section, added to the "
+                "format named 'supheader'."
+            )
+        },
+    },
+    "width": {
+        "type": "float",
+        "meta": {
+            "description": (
+                "Width of each column of the section in pixels. Without it, the "
+                "setting 'column_width' is used."
+            )
+        },
+    },
+    "min_section_width": {
+        "type": "float",
+        "min": 0,
+        "meta": {
+            "description": (
+                "Minimum total width of the section in pixels. The columns of a "
+                "narrower section are all set to the same, larger width. In a "
+                "comparison section, it applies to each comparison group."
+            )
+        },
+    },
+    "border": {
+        "type": "boolean",
+        "default": False,
+        "meta": {
+            "description": (
+                "If true, a thick border is drawn at the left and right side of the "
+                "section. In a comparison section, it applies to each comparison group."
+            )
+        },
+    },
+    "hidden": {
+        "type": "boolean",
+        "default": False,
+        "meta": {
+            "description": (
+                "If true, the columns are written but grouped and hidden. They can be "
+                "expanded in Excel."
+            )
+        },
+    },
 }
 
 
 STANDARD_SECTION_SCHEMA: dict[str, dict] = {
-    "columns": {"required": True, "type": "list", "schema": {"type": "string"}},
+    "columns": {
+        "required": True,
+        "type": "list",
+        "schema": {"type": "string"},
+        "meta": {
+            "description": (
+                "Names of the columns to write, in this order. Names that the table "
+                "does not have are skipped."
+            )
+        },
+    },
     **OPTIONAL_SECTION_PARAMS,
 }
 
 
 TAG_SECTION_SCHEMA: dict[str, dict] = {
-    "tag": {"required": True, "type": "string"},
-    "remove_tag": {"type": "boolean", "default": False},
-    "log2": {"type": "boolean", "default": False},
+    "tag": {
+        "required": True,
+        "type": "string",
+        "meta": {
+            "description": (
+                "Regular expression that selects the columns whose name contains a "
+                "match. They are written in the order of the table."
+            )
+        },
+    },
+    "remove_tag": {
+        "type": "boolean",
+        "default": False,
+        "meta": {
+            "description": (
+                "If true, the text that matches 'tag' is removed from the headers."
+            )
+        },
+    },
+    "log2": {
+        "type": "boolean",
+        "default": False,
+        "meta": {
+            "description": (
+                "If true, the values are log2-transformed. All selected columns must "
+                "be numeric, and values of 0 or less become empty cells."
+            )
+        },
+    },
     **OPTIONAL_SECTION_PARAMS,
 }
 
+
 LABEL_TAG_SECTION_SCHEMA: dict[str, dict] = {
-    "tag": {"required": True, "type": "string"},
-    "labels": {"required": True, "type": "list", "schema": {"type": "string"}},
-    "remove_tag": {"type": "boolean", "default": False},
-    "log2": {"type": "boolean", "default": False},
+    "tag": {
+        "required": True,
+        "type": "string",
+        "meta": {
+            "description": (
+                "Regular expression for the constant part of the column names. A "
+                "column is selected if the rest of its name, without surrounding "
+                "spaces and dots, is one of the 'labels'."
+            )
+        },
+    },
+    "labels": {
+        "required": True,
+        "type": "list",
+        "schema": {"type": "string"},
+        "meta": {
+            "description": (
+                "Variable parts of the column names to select, for example sample "
+                "names. The columns are written in the order of the labels."
+            )
+        },
+    },
+    "remove_tag": {
+        "type": "boolean",
+        "default": False,
+        "meta": {
+            "description": (
+                "If true, the text that matches 'tag' is removed from the headers."
+            )
+        },
+    },
+    "log2": {
+        "type": "boolean",
+        "default": False,
+        "meta": {
+            "description": (
+                "If true, the values are log2-transformed. All selected columns must "
+                "be numeric, and values of 0 or less become empty cells."
+            )
+        },
+    },
     **OPTIONAL_SECTION_PARAMS,
 }
 
 
 COMPARISON_SECTION_SCHEMA: dict[str, dict] = {
-    "tag": {"required": True, "type": "string"},
-    "columns": {"required": True, "type": "list", "schema": {"type": "string"}},
-    "replace_comparison_tag": {"type": "string"},
-    "remove_tag": {"type": "boolean", "default": False},
+    "tag": {
+        "required": True,
+        "type": "string",
+        "meta": {
+            "description": (
+                "Literal text between the two compared conditions in the column names, "
+                "for example ' vs '. It is not a regular expression."
+            )
+        },
+    },
+    "columns": {
+        "required": True,
+        "type": "list",
+        "schema": {"type": "string"},
+        "meta": {
+            "description": (
+                "Comparison types: the parts of the column names other than the "
+                "compared conditions, for example 'P-value'. Each comparison is "
+                "written as its own group, with its columns in this order."
+            )
+        },
+    },
+    "replace_comparison_tag": {
+        "type": "string",
+        "meta": {
+            "description": ("Text that replaces 'tag' in the headers and supheaders.")
+        },
+    },
+    "remove_tag": {
+        "type": "boolean",
+        "default": False,
+        "meta": {
+            "description": (
+                "If true, the compared conditions are removed from the headers, which "
+                "leaves only the comparison type."
+            )
+        },
+    },
     **OPTIONAL_SECTION_PARAMS,
 }
 
@@ -102,6 +393,13 @@ SECTION_CATEGORY_SCHEMAS: dict[SectionCategory, dict[str, dict]] = {
     SectionCategory.TAG: TAG_SECTION_SCHEMA,
     SectionCategory.LABEL_TAG: LABEL_TAG_SECTION_SCHEMA,
     SectionCategory.COMPARISON: COMPARISON_SECTION_SCHEMA,
+}
+
+SECTION_KIND_NAMES: dict[SectionCategory, str] = {
+    SectionCategory.STANDARD: "standard section",
+    SectionCategory.TAG: "tag section",
+    SectionCategory.LABEL_TAG: "label tag section",
+    SectionCategory.COMPARISON: "comparison section",
 }
 
 _CATEGORY_BY_SELECTING_PARAMS: dict[frozenset[str], SectionCategory] = {

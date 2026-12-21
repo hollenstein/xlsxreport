@@ -19,6 +19,7 @@ import yaml
 
 import xlsxreport
 import xlsxreport.appdir
+from xlsxreport import template_reference
 from xlsxreport.schemas import DEFAULT_SETTINGS, SectionCategory, identify_section_category
 from xlsxreport.scripts import _app
 from xlsxreport.scripts.cli import main
@@ -454,6 +455,43 @@ class TestInspectCommand:
         assert "--sep" in result.stderr
 
 
+class TestReferenceCommand:
+    def test_prints_all_parameters(self, run_cli):
+        result = run_cli("reference")
+        assert result.exit_code == 0, result.stderr
+        for param in template_reference():
+            assert param.name in result.stdout
+            assert param.description in result.stdout
+
+    def test_parameter_name_prints_each_meaning_of_only_this_parameter(self, run_cli):
+        result = run_cli("reference", "tag")
+        assert result.exit_code == 0, result.stderr
+        headings = [line for line in result.stdout.splitlines() if line and not line.startswith(" ")]
+        assert headings == ["tag (tag section)", "tag (label tag section)", "tag (comparison section)"]
+
+    def test_json_holds_only_the_parameters(self, run_cli):
+        result = run_cli("reference", "log2", "--json")
+        assert result.exit_code == 0, result.stderr
+        output = json.loads(result.stdout)
+        assert list(output) == ["parameters"]
+        (param,) = output["parameters"]
+        assert param.pop("description")
+        assert param == {
+            "name": "log2",
+            "area": "sections",
+            "section_kinds": ["tag section", "label tag section"],
+            "type": "boolean",
+            "required": False,
+            "default": False,
+        }
+
+    def test_unknown_parameter_exits_with_2_and_suggests_a_name(self, run_cli):
+        result = run_cli("reference", "colum_width", "--json")
+        assert result.exit_code == 2
+        assert result.stdout == ""
+        assert "'column_width'" in result.stderr
+
+
 class TestAppdirCommand:
     def test_prints_the_appdir(self, run_cli, appdir):
         appdir.mkdir()
@@ -756,6 +794,7 @@ class TestCliSharedBehavior:
             ["compile", "--help"],
             ["init", "--help"],
             ["inspect", "--help"],
+            ["reference", "--help"],
             ["validate", "--help"],
             ["templates", "--help"],
             ["templates", "list", "--help"],

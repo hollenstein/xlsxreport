@@ -17,6 +17,7 @@
 - `xlsxreport validate --json` prints the errors and warnings of the template, and the match with the table, as JSON.
 - `xlsxreport compile --nrows N` compiles a quick preview from the first `N` rows. Without `-o`, the preview is written to `<name>.preview.xlsx` instead of `<name>.report.xlsx`.
 - `xlsxreport compile` prints a one-line summary of matched sections, matched columns, missing template columns, and unused table columns after writing the report.
+- `xlsxreport reference [PARAMETER]` shows the settings and section parameters that a template can have, with their types, defaults and descriptions. With `--json`, it prints them as JSON. `xlsxreport.template_reference()` returns the same as a list of `TemplateParameter`s.
 - `xlsxreport --version` prints the installed version.
 - `TemplateSection` can be edited like a dictionary: `del`, `pop`, `setdefault`, `update`, `keys`, `len` and iteration work. Each change is checked, and an invalid change raises a `TemplateError` and leaves the section unchanged. `update` checks all its changes together, so one call can change the kind of a section and set parameters that only the new kind allows.
 - `TableTemplate.copy()` and `TemplateSection.copy()` return a copy that is independent of the original.

@@ -13,6 +13,7 @@ from xlsxreport.scripts.appdir import appdir_command
 from xlsxreport.scripts.compile_excel import compile_excel_command
 from xlsxreport.scripts.init_template import init_command
 from xlsxreport.scripts.inspect_table import inspect_command
+from xlsxreport.scripts.reference import reference_command
 from xlsxreport.scripts.templates import templates_app
 from xlsxreport.scripts.validate import validate_command
 
@@ -20,6 +21,7 @@ app.command(appdir_command, name="appdir", show=False)
 app.command(compile_excel_command, name="compile")
 app.command(init_command, name="init")
 app.command(inspect_command, name="inspect")
+app.command(reference_command, name="reference")
 app.command(templates_app, name="templates")
 app.command(validate_command, name="validate")
 

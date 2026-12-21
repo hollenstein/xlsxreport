@@ -133,10 +133,16 @@ For more information about the **command line interface**, you can run the follo
 xlsxreport --help
 ```
 
-To get help for a specific command (`compile`, `init`, `inspect`, `templates`, or `validate`), you can run:
+To get help for a specific command (`compile`, `init`, `inspect`, `reference`, `templates`, or `validate`), you can run:
 
 ```shell
 xlsxreport <command> --help
+```
+
+To look up the settings and section parameters that a template can have in the installed version, with their types, defaults and descriptions, run the following command. Add a parameter name, for example `tag`, to show only this parameter:
+
+```shell
+xlsxreport reference
 ```
 
 You can find a comprehensive record of changes in the [CHANGELOG.md](https://github.com/hollenstein/xlsxreport/blob/main/CHANGELOG.md) file.

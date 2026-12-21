@@ -28,6 +28,9 @@ Exposes the following functions and classes:
         mapping, the same check as `xlsxreport validate`.
     - TemplateIssue (class) and IssueLevel (enum): The errors and warnings that
         `check_template` returns.
+    - template_reference (function): Returns all settings and section parameters that a
+        template can have, with their types, defaults and descriptions.
+    - TemplateParameter (class): A parameter that `template_reference` returns.
 """
 
 from importlib.metadata import PackageNotFoundError, version
@@ -43,6 +46,7 @@ from xlsxreport.compiler import (
     prepare_compiled_sections,
 )
 from xlsxreport.exceptions import TemplateError, TemplateWarning, XlsxReportError
+from xlsxreport.reference import TemplateParameter, template_reference
 from xlsxreport.template import TableTemplate
 from xlsxreport.validate import IssueLevel, TemplateIssue, check_template
 from xlsxreport.writer import SectionWriter
@@ -57,6 +61,7 @@ __all__ = [
     "TableTemplate",
     "TemplateError",
     "TemplateIssue",
+    "TemplateParameter",
     "TemplateWarning",
     "UnmatchedColumn",
     "XlsxReportError",
@@ -64,6 +69,7 @@ __all__ = [
     "get_template_path",
     "match_columns",
     "prepare_compiled_sections",
+    "template_reference",
     "write_report",
 ]
 
