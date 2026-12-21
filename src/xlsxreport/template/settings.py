@@ -45,6 +45,10 @@ class TableTemplateSettings(UserDict):
     def schema(self):
         return deepcopy(self._schema)
 
+    def copy(self) -> TableTemplateSettings:
+        """Return an independent copy of the settings."""
+        return deepcopy(self)
+
     def to_dict(self) -> dict:
         """Return a copy of the settings as a dictionary."""
         return deepcopy(self.data)

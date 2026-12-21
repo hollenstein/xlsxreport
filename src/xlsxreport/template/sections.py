@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import UserDict
+from copy import deepcopy
 from typing import Any
 
 from xlsxreport.template.section import TemplateSection
@@ -140,6 +141,10 @@ class TableTemplateSections(UserDict):
             section_name = section
 
         del self.data[section_name]
+
+    def copy(self) -> TableTemplateSections:
+        """Return a copy that shares no sections with the original."""
+        return deepcopy(self)
 
     def to_dict(self) -> dict[str, dict]:
         """Return a copy of the sections as dictionaries."""

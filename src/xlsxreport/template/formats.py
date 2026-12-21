@@ -21,6 +21,10 @@ class TableTemplateFormats(UserDict):
     def __repr__(self):
         return _format_formats(self.data, double_quotes=True)
 
+    def copy(self) -> TableTemplateFormats:
+        """Return a copy that shares no format descriptions with the original."""
+        return deepcopy(self)
+
     def to_dict(self) -> dict:
         """Return a copy of the formats as a dictionary."""
         return deepcopy(self.data)

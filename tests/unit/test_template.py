@@ -4,7 +4,7 @@ import pytest
 import yaml
 
 from xlsxreport.exceptions import TemplateError, TemplateWarning
-from xlsxreport.template.section import SectionCategory
+from xlsxreport.template.section import SectionCategory, TemplateSection
 from xlsxreport.template.template import TableTemplate
 from xlsxreport.validate import IssueLevel, check_template
 
@@ -155,6 +155,86 @@ class TestTableTemplate:
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             build_template(tmp_path, constructor, document)
+
+    def test_copy_shares_nothing_with_the_original_and_emits_no_warnings(self, default_template):
+        default_template["formats"]["odd"] = {"no_such_property": 1}
+        with pytest.warns(TemplateWarning):
+            template = TableTemplate.from_dict(default_template)
+        copied = template.copy()
+        copied.sections["section_3"]["supheader_format"]["bold"] = False
+        copied.formats["int"]["align"] = "left"
+        copied.conditional_formats["conditional"]["type"] = "3_color_scale"
+        copied.settings["column_width"] = 10
+        assert template.to_dict() == default_template
+
+
+class TestTemplateSection:
+    @pytest.fixture()
+    def section(self):
+        return TemplateSection({"tag": "Intensity", "labels": ["A"], "supheader_format": {"bold": True}})
+
+    @pytest.mark.parametrize("remove", [TemplateSection.__delitem__, TemplateSection.pop])
+    def test_removing_labels_changes_the_category(self, section, remove):
+        remove(section, "labels")
+        assert section.category == SectionCategory.TAG
+        assert section == {"tag": "Intensity", "supheader_format": {"bold": True}}
+
+    def test_update_can_change_the_category_through_an_invalid_state(self):
+        section = TemplateSection({"tag": "Intensity"})
+        section.update({"replace_comparison_tag": " / "}, columns=["P-value"])
+        assert section.category == SectionCategory.COMPARISON
+        assert section == {"tag": "Intensity", "replace_comparison_tag": " / ", "columns": ["P-value"]}
+
+    def test_setdefault_keeps_an_existing_value_and_returns_the_stored_value(self, section):
+        assert section.setdefault("tag", "Other") == "Intensity"
+        section.setdefault("header_format", {})["bold"] = True
+        assert section["header_format"] == {"bold": True}
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            lambda section: section.__delitem__("tag"),
+            lambda section: section.pop("tag"),
+            lambda section: section.setdefault("width", "wide"),
+            lambda section: section.update(width=50, border="yes"),
+            lambda section: section.clear(),
+        ],
+        ids=["del", "pop", "setdefault", "update", "clear"],
+    )
+    def test_invalid_change_raises_and_keeps_the_section(self, section, change):
+        before = section.to_dict()
+        with pytest.raises(TemplateError):
+            change(section)
+        assert section == before
+        assert section.category == SectionCategory.LABEL_TAG
+
+    def test_copy_is_independent_of_the_original(self, section):
+        copied = section.copy()
+        copied["supheader_format"]["bold"] = False
+        assert section["supheader_format"] == {"bold": True}
+
+
+class TestTemplateContainers:
+    @pytest.mark.parametrize(
+        "name, path",
+        [
+            ("sections", ("section_3", "supheader_format")),
+            ("formats", ("int",)),
+            ("conditional_formats", ("conditional",)),
+        ],
+    )
+    def test_copy_shares_no_nested_values_with_the_original(self, default_template, name, path):
+        container = getattr(TableTemplate.from_dict(default_template), name)
+        nested = container.copy()
+        for key in path:
+            nested = nested[key]
+        nested["bold"] = "changed"
+        assert container.to_dict() == default_template[name]
+
+    def test_copy_of_settings_is_independent_of_the_original(self, default_template):
+        settings = TableTemplate.from_dict(default_template).settings
+        settings.copy()["column_width"] = 10
+        assert settings.to_dict() == default_template["settings"]
 
 
 class TestTableTemplateSections:

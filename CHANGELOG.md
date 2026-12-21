@@ -12,6 +12,8 @@
 - Compiling a table emits a `UserWarning` when the table has an index that is not written to the report: a named index, a `MultiIndex` or an index of values that are not integers. Call `table.reset_index()` to keep it.
 - `xlsxreport templates` commands: `templates list` lists the templates that can be used by name and whether they are bundled or in the user template directory (the application data directory), noting when a user template overrides a bundled one. `templates copy NAME [DEST]` copies a template to a file or directory, by default the current directory, and replaces an existing file only with `--overwrite`. `templates dir` prints the user template directory, creates it if it does not exist, and opens it with `--reveal`.
 - `xlsxreport --version` prints the installed version.
+- `TemplateSection` can be edited like a dictionary: `del`, `pop`, `setdefault`, `update`, `keys`, `len` and iteration work. Each change is checked, and an invalid change raises a `TemplateError` and leaves the section unchanged. `update` checks all its changes together, so one call can change the kind of a section and set parameters that only the new kind allows.
+- `TableTemplate.copy()` and `TemplateSection.copy()` return a copy that is independent of the original.
 
 ### Changed
 - The warnings about undefined format names and about no matching template section are now `TemplateWarning`s. They are still `UserWarning`s, so existing warning filters keep working.
@@ -22,6 +24,8 @@
 - Loading or creating a `TableTemplate` emits a `TemplateWarning` for unknown top-level keys (such as `groups` and `args` from before 0.1.0), unknown settings, and format descriptions that xlsxwriter does not accept. Before, these were ignored silently. Format names that are used but not defined are still only reported when a table is compiled.
 - Breaking: `template.sections.add`, `insert` and item assignment store a copy of a `TemplateSection` that is passed to them. Before, the template and the caller shared the section, so changing one changed the other, also when the same section was added to two templates.
 - Breaking: `TemplateSection` and `template.sections.add`, `insert` and item assignment raise a `TemplateError` that names the invalid parameters (and the section), instead of a generic `ValueError`, or a `TypeError` when the parameters were not a dictionary.
+- Breaking: two `TemplateSection`s with the same parameters are now equal, and a `TemplateSection` is also equal to a dictionary with its parameters. A `TemplateSection` can therefore no longer be used in a set or as a dictionary key.
+- Breaking: `copy()` of a template's `formats` and `conditional_formats` also copies the format descriptions. Before, the copy and the original shared them.
 - `xlsxreport compile` exits with 1 and lists the errors of an invalid template, each with the parameter it concerns, instead of showing a traceback. The template is checked before the table is read.
 - Breaking: `xlsxreport compile -o/--outfile` takes the path of the report file. A relative path is relative to the current directory; before, `-o` took a file name that was placed next to the input file. Without `-o`, the report is still written next to the input file.
 - Breaking: `xlsxreport compile` reads an input file that ends in `.csv` with a comma as separator, unless `-s/--sep` is given. Before, every file was read with a tab by default.

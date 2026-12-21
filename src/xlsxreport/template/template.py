@@ -9,6 +9,7 @@ file, and saving the template to a YAML file.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from copy import deepcopy
 
 import yaml
 
@@ -93,6 +94,13 @@ class TableTemplate:
             f"    conditional_formats=[{conditional_formats}]\n"
             f")"
         )
+
+    def copy(self) -> TableTemplate:
+        """Return a copy that shares nothing with the template.
+
+        The copy is not checked again, so it raises no errors and emits no warnings.
+        """
+        return deepcopy(self)
 
     def to_dict(self) -> dict[str, dict]:
         """Return a dictionary representation of the `TableTemplate`."""
