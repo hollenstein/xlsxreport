@@ -5,6 +5,8 @@ import openpyxl
 import pandas as pd
 import pytest
 
+import xlsxreport
+import xlsxreport.appdir
 from xlsxreport.builder import ReportBuilder, TocWriter
 from xlsxreport.template import TableTemplate
 
@@ -153,3 +155,47 @@ class TestTocWriter:
             builder.add_toc()
             builder.add_table(table, "Bob's data")
         assert openpyxl.load_workbook(filepath)["TOC"]["A3"].hyperlink.location == "'Bob''s data'!A1"
+
+
+class TestWriteReport:
+    def test_writes_single_tab_report_from_table_template(self, tmp_path, table):
+        filepath = tmp_path / "report.xlsx"
+        template = TableTemplate(sections={"One": {"tag": "^C1"}}, settings={"append_remaining_columns": False})
+        xlsxreport.write_report(table, template, filepath, tab_name="Data")
+        workbook = openpyxl.load_workbook(filepath)
+        assert workbook.sheetnames == ["Data"]
+        assert [cell.value for cell in workbook["Data"][1]] == ["C1"]
+
+    def test_writes_report_from_template_path(self, tmp_path, table):
+        template_path = tmp_path / "template.yaml"
+        template_path.write_text(
+            "sections:\n  one:\n    tag: '^C1'\nsettings:\n  append_remaining_columns: false\n",
+            encoding="utf-8",
+        )
+        filepath = tmp_path / "report.xlsx"
+        xlsxreport.write_report(table, template_path, filepath)
+        workbook = openpyxl.load_workbook(filepath)
+        assert workbook.sheetnames == ["Report"]
+        assert [cell.value for cell in workbook["Report"][1]] == ["C1"]
+
+    def test_writes_report_from_bundled_template_name(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(xlsxreport.appdir, "locate_appdir", lambda: str(tmp_path / "appdir"))
+        filepath = tmp_path / "report.xlsx"
+        xlsxreport.write_report(pd.DataFrame({"Protein": ["P1"]}), "fragpipe.yaml", filepath)
+        workbook = openpyxl.load_workbook(filepath)
+        assert workbook.sheetnames == ["Report"]
+        # fragpipe.yaml writes a supheader row, so column headers are on row 2.
+        assert [cell.value for cell in workbook["Report"][2]] == ["Protein"]
+
+    def test_wrong_template_type_raises_type_error(self, tmp_path, table):
+        filepath = tmp_path / "report.xlsx"
+        with pytest.raises(TypeError, match="table is the first argument"):
+            xlsxreport.write_report(table, {"sections": {}}, filepath)  # type: ignore[arg-type]
+        assert not filepath.exists()
+
+    def test_no_file_is_written_after_an_error(self, tmp_path):
+        filepath = tmp_path / "report.xlsx"
+        template = TableTemplate(sections={"All": {"tag": "^Text"}})
+        with pytest.raises(ValueError, match="32,767"):
+            xlsxreport.write_report(pd.DataFrame({"Text": ["a" * 32_768]}), template, filepath)
+        assert not filepath.exists()

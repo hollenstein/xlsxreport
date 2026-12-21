@@ -12,6 +12,8 @@ Exposes the following functions and classes:
     - TableTemplate (class): Python representation of a YAML template file. Can be
         used to load, edit, and save table template files.
     - ReportBuilder (class): Provides an interface for building multi-tab Excel reports.
+    - write_report (function): Writes a formatted single-tab Excel report from a
+        table and a template (or template path/name) without a table of contents.
     - SectionWriter (class): Provides an interface for writing a list of
         `CompiledSection`s to an Excel file by using the `xlsxwriter` package.
     - XlsxReportError (class): Base class of the errors raised by XlsxReport.
@@ -26,7 +28,7 @@ Exposes the following functions and classes:
 from importlib.metadata import PackageNotFoundError, version
 
 from xlsxreport.appdir import get_template_path
-from xlsxreport.builder import ReportBuilder
+from xlsxreport.builder import ReportBuilder, write_report
 from xlsxreport.compiler import prepare_compiled_sections
 from xlsxreport.exceptions import TemplateError, TemplateWarning, XlsxReportError
 from xlsxreport.template import TableTemplate
@@ -45,6 +47,7 @@ __all__ = [
     "check_template",
     "get_template_path",
     "prepare_compiled_sections",
+    "write_report",
 ]
 
 __author__ = "David M. Hollenstein"

@@ -15,6 +15,7 @@
 - `TemplateSection` can be edited like a dictionary: `del`, `pop`, `setdefault`, `update`, `keys`, `len` and iteration work. Each change is checked, and an invalid change raises a `TemplateError` and leaves the section unchanged. `update` checks all its changes together, so one call can change the kind of a section and set parameters that only the new kind allows.
 - `TableTemplate.copy()` and `TemplateSection.copy()` return a copy that is independent of the original.
 - `template.sections.duplicate(name, new_name, to=None, **changes)` adds a copy of a section under a new name, by default at the end, and sets the given parameters in the copy, for example `template.sections.duplicate("Intensity", "LFQ", tag="LFQ intensity")`.
+- `xlsxreport.write_report(table, template, path, tab_name="Report")` writes a single formatted Excel tab without a table of contents from a `TableTemplate`, a template file path, or a template name resolved like in the CLI. `xlsxreport compile` now uses it too.
 
 ### Changed
 - The warnings about undefined format names and about no matching template section are now `TemplateWarning`s. They are still `UserWarning`s, so existing warning filters keep working.

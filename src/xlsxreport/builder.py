@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -9,9 +10,53 @@ import pandas as pd
 import xlsxwriter  # type: ignore
 import xlsxwriter.worksheet  # type: ignore
 
+from xlsxreport.appdir import get_template_path
 from xlsxreport.compiler import prepare_compiled_sections
 from xlsxreport.template import TableTemplate
 from xlsxreport.writer import SectionWriter
+
+
+def write_report(
+    table: pd.DataFrame,
+    template: TableTemplate | str | os.PathLike[str],
+    path: str | os.PathLike[str],
+    tab_name: str = "Report",
+) -> None:
+    """Write a formatted single-tab Excel report without a table of contents.
+
+    The report file is written only if the whole report could be created; after an
+    error, no file is written.
+
+    Args:
+        table: The table to write to the report.
+        template: A `TableTemplate`, or a path or name of a template file resolved
+            with `get_template_path`.
+        path: Output path of the Excel report file.
+        tab_name: Name of the Excel tab, default "Report".
+
+    Raises:
+        FileNotFoundError: If `template` is a string or path that `get_template_path`
+            cannot find.
+        TemplateError: If the template is invalid.
+        TypeError: If `template` is not a `TableTemplate`, string or path, or if the
+            table contains unsupported values, non-string column names, or
+            timezone-aware datetimes.
+        ValueError: If `tab_name` is invalid or the table contains content Excel
+            cannot hold.
+    """
+    if isinstance(template, TableTemplate):
+        table_template = template
+    elif isinstance(template, (str, os.PathLike)):
+        template_path = get_template_path(os.fspath(template))
+        table_template = TableTemplate.load(template_path)
+    else:
+        raise TypeError(
+            f"Invalid `template` of type {type(template).__name__!r}. "
+            "Pass a TableTemplate, a file path, or a template name (the table is "
+            "the first argument)."
+        )
+    with ReportBuilder(os.fspath(path)) as builder:
+        builder.add_report_table(table, table_template, tab_name)
 
 
 class AbstractTabInfo(Protocol):

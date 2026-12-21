@@ -9,7 +9,7 @@ import warnings
 import click
 import pandas as pd
 
-from xlsxreport import ReportBuilder, TableTemplate, TemplateError, get_template_path
+from xlsxreport import TableTemplate, TemplateError, get_template_path, write_report
 
 HELP = {
     "outfile": (
@@ -109,8 +109,7 @@ def compile_excel(infile: str, template: str, outpath: str, sep: str = "\t") -> 
         warnings.simplefilter(action="ignore", category=pd.errors.DtypeWarning)
         table = pd.read_csv(infile, sep=sep)
 
-    with ReportBuilder(outpath) as builder:
-        builder.add_report_table(table, table_template, "Report")
+    write_report(table, table_template, outpath, tab_name="Report")
 
 
 def _get_report_output_path(
