@@ -2,14 +2,20 @@ from __future__ import annotations
 
 from collections import UserDict
 from copy import deepcopy
+from typing import Any
 
 import cerberus  # type: ignore
 
 from xlsxreport.schemas import SETTINGS_SCHEMA
+from xlsxreport.validate import check_setting, raise_template_issues
 
 
 class TableTemplateSettings(UserDict):
-    """Container for table template settings."""
+    """Container for table template settings.
+
+    Reading a setting that is not set returns its default. Deleting a setting resets it
+    to its default.
+    """
 
     def __init__(self, data: dict):
         self._validator = cerberus.Validator(require_all=False, allow_unknown=False)
@@ -30,6 +36,20 @@ class TableTemplateSettings(UserDict):
         else:
             return self._schema[key]["default"]
 
+    def __setitem__(self, key: str, item: str | float | bool) -> None:
+        """Set a setting.
+
+        Raises:
+            TemplateError: If the setting is unknown or the value is invalid. The
+                settings are then left unchanged.
+        """
+        raise_template_issues(check_setting(key, item), f"The setting {key!r}")
+        self.data[key] = item
+
+    def __ior__(self, other):
+        self.update(other)
+        return self
+
     def __repr__(self):
         length = max([len(key) for key in self._schema])
 
@@ -40,6 +60,19 @@ class TableTemplateSettings(UserDict):
                 value = f"{value} (default)"
             output.append(f"{parameter:<{length}} : {value}")
         return "\n".join(output)
+
+    def get(self, key: str, default: Any = None) -> Any:
+        """Return the value of a setting, or the setting's default if it is not set.
+
+        Args:
+            key: The name of the setting.
+            default: The value to return if there is no setting with this name. Defaults
+                to None.
+        """
+        try:
+            return self[key]
+        except KeyError:
+            return default
 
     @property
     def schema(self):

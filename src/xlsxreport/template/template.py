@@ -14,7 +14,10 @@ from copy import deepcopy
 import yaml
 
 from xlsxreport.schemas import MAIN_SECTIONS
-from xlsxreport.template.formats import TableTemplateFormats
+from xlsxreport.template.formats import (
+    TableTemplateConditionalFormats,
+    TableTemplateFormats,
+)
 from xlsxreport.template.sections import TableTemplateSections
 from xlsxreport.template.settings import TableTemplateSettings
 from xlsxreport.validate import (
@@ -63,7 +66,7 @@ class TableTemplate:
 
     sections: TableTemplateSections
     formats: TableTemplateFormats
-    conditional_formats: TableTemplateFormats
+    conditional_formats: TableTemplateConditionalFormats
     settings: TableTemplateSettings
 
     def __init__(
@@ -199,7 +202,7 @@ class TableTemplate:
         main_sections = {name: document.get(name) or {} for name in MAIN_SECTIONS}
         self.sections = TableTemplateSections(main_sections["sections"])
         self.formats = TableTemplateFormats(main_sections["formats"])
-        self.conditional_formats = TableTemplateFormats(
+        self.conditional_formats = TableTemplateConditionalFormats(
             main_sections["conditional_formats"]
         )
         self.settings = TableTemplateSettings(main_sections["settings"])

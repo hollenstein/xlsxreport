@@ -3,11 +3,14 @@
 Main API functions:
 - check_template(template: str | os.PathLike | Mapping) -> list[TemplateIssue]
 
-Used by `TableTemplate` and `TemplateSection`, so that they check templates in the
-same way as `check_template`:
+Used by `TableTemplate` and the classes of its parts, so that they check templates in
+the same way as `check_template`:
 - check_template_text(text: str) -> tuple[Any, list[TemplateIssue]]
 - check_template_document(document: Any) -> list[TemplateIssue]
 - check_section(section: Any) -> list[TemplateIssue]
+- check_setting(name: Any, value: Any) -> list[TemplateIssue]
+- check_formats(formats: Mapping) -> list[TemplateIssue]
+- check_conditional_formats(formats: Mapping) -> list[TemplateIssue]
 - raise_template_issues(issues: list[TemplateIssue], subject: str) -> None
 """
 
@@ -16,7 +19,7 @@ from __future__ import annotations
 import os
 import re
 import warnings
-from collections.abc import Callable, Container, Hashable, Mapping
+from collections.abc import Callable, Container, Hashable, Iterable, Mapping
 from dataclasses import dataclass
 from difflib import get_close_matches
 from enum import Enum
@@ -178,17 +181,8 @@ def check_template_document(
     formats = main_sections.get("formats", {})
     conditional_formats = main_sections.get("conditional_formats", {})
     issues.extend(_check_settings(main_sections.get("settings", {})))
-    issues.extend(
-        _check_format_descriptions(formats, "formats", "format", _invalid_format_names)
-    )
-    issues.extend(
-        _check_format_descriptions(
-            conditional_formats,
-            "conditional_formats",
-            "conditional format",
-            _invalid_conditional_format_names,
-        )
-    )
+    issues.extend(check_formats(formats))
+    issues.extend(check_conditional_formats(conditional_formats))
     for name, section in sections.items():
         issues.extend(_check_named_section(name, section))
         if undefined_formats and isinstance(section, Mapping):
@@ -243,9 +237,7 @@ def check_section(section: Any) -> list[TemplateIssue]:
         if param in _ALL_SECTION_PARAMS:
             message = f"Parameter {param!r} is not allowed in {kind}."
         else:
-            message = f"Unknown parameter {param!r}."
-            if matches := get_close_matches(str(param), sorted(schema), n=1):
-                message += f" Did you mean {matches[0]!r}?"
+            message = f"Unknown parameter {param!r}.{_suggest_name(param, schema)}"
         issues.append(TemplateIssue(IssueLevel.ERROR, (param,), message))
 
     validator = cerberus.Validator(require_all=False, allow_unknown=False)
@@ -269,6 +261,64 @@ def check_section(section: Any) -> list[TemplateIssue]:
                 )
             )
     return issues
+
+
+def check_setting(name: Any, value: Any) -> list[TemplateIssue]:
+    """Check one setting that is assigned in code.
+
+    An unknown setting is an error here, but only a warning in a template file, because
+    a template file with an unknown setting must still load.
+
+    Args:
+        name: The name of the setting.
+        value: The value of the setting.
+
+    Returns:
+        A list of `TemplateIssue`s, empty if the setting is valid.
+    """
+    if isinstance(name, str) and name not in SETTINGS_SCHEMA:
+        return [
+            TemplateIssue(
+                IssueLevel.ERROR,
+                ("settings", name),
+                f"Unknown setting {name!r}.{_suggest_name(name, SETTINGS_SCHEMA)} The "
+                f"known settings are {', '.join(SETTINGS_SCHEMA)}.",
+            )
+        ]
+    return _check_settings({name: value})
+
+
+def check_formats(formats: Mapping) -> list[TemplateIssue]:
+    """Check the names and descriptions of formats.
+
+    Args:
+        formats: The format descriptions by name.
+
+    Returns:
+        A list of `TemplateIssue`s, empty if all formats are valid. A description that
+        xlsxwriter does not accept is a warning.
+    """
+    return _check_format_descriptions(
+        formats, "formats", "format", _invalid_format_names
+    )
+
+
+def check_conditional_formats(formats: Mapping) -> list[TemplateIssue]:
+    """Check the names and descriptions of conditional formats.
+
+    Args:
+        formats: The conditional format descriptions by name.
+
+    Returns:
+        A list of `TemplateIssue`s, empty if all conditional formats are valid. A
+        description that xlsxwriter does not accept is a warning.
+    """
+    return _check_format_descriptions(
+        formats,
+        "conditional_formats",
+        "conditional format",
+        _invalid_conditional_format_names,
+    )
 
 
 def raise_template_issues(issues: list[TemplateIssue], subject: str) -> None:
@@ -366,6 +416,12 @@ _VALUE_DESCRIPTIONS = {
 def _describe_value(value: Any) -> str:
     """Describe the type of a YAML value in words for users, for example 'a list'."""
     return _VALUE_DESCRIPTIONS.get(type(value), "a value of another type")
+
+
+def _suggest_name(name: Hashable, known_names: Iterable[str]) -> str:
+    """Return a sentence that suggests the most similar known name, or an empty text."""
+    matches = get_close_matches(str(name), sorted(known_names), n=1)
+    return f" Did you mean {matches[0]!r}?" if matches else ""
 
 
 def _syntax_error_issue(error: yaml.YAMLError) -> TemplateIssue:

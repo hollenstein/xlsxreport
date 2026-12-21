@@ -26,9 +26,15 @@
 - Breaking: `TemplateSection` and `template.sections.add`, `insert` and item assignment raise a `TemplateError` that names the invalid parameters (and the section), instead of a generic `ValueError`, or a `TypeError` when the parameters were not a dictionary.
 - Breaking: two `TemplateSection`s with the same parameters are now equal, and a `TemplateSection` is also equal to a dictionary with its parameters. A `TemplateSection` can therefore no longer be used in a set or as a dictionary key.
 - Breaking: `copy()` of a template's `formats` and `conditional_formats` also copies the format descriptions. Before, the copy and the original shared them.
+- Breaking: assigning an unknown setting or an invalid value, for example `template.settings["colum_width"] = 45`, raises a `TemplateError` that suggests the setting that may have been meant. Before, the assignment was accepted and an unknown setting had no effect. An unknown setting in a template file is still only a warning.
+- Breaking: assigning to `template.formats` or `template.conditional_formats` raises a `TemplateError` when the name is not text or the description is not a mapping, and emits a `TemplateWarning` when xlsxwriter does not accept the description. Before, any assignment was accepted.
+- Breaking: a template stores a copy of the format descriptions it is given, by the constructor and by assignment. Before, changing a description that was passed to a template also changed the template.
 - `xlsxreport compile` exits with 1 and lists the errors of an invalid template, each with the parameter it concerns, instead of showing a traceback. The template is checked before the table is read.
 - Breaking: `xlsxreport compile -o/--outfile` takes the path of the report file. A relative path is relative to the current directory; before, `-o` took a file name that was placed next to the input file. Without `-o`, the report is still written next to the input file.
 - Breaking: `xlsxreport compile` reads an input file that ends in `.csv` with a comma as separator, unless `-s/--sep` is given. Before, every file was read with a tab by default.
+
+### Fixes
+- `template.settings.get(name)` returns the default of a setting that is not set, as `template.settings[name]` does, instead of `None`. The representation of the settings now shows these defaults.
 
 ### Deprecated
 - `xlsxreport appdir` prints a deprecation notice and will be removed after 0.2.0. Use the `xlsxreport templates` commands instead. Its `-t/--templates` option now shows its own help text instead of the one of `--reveal`.

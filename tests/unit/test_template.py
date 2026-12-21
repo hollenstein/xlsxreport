@@ -4,6 +4,7 @@ import pytest
 import yaml
 
 from xlsxreport.exceptions import TemplateError, TemplateWarning
+from xlsxreport.schemas import DEFAULT_SETTINGS
 from xlsxreport.template.section import SectionCategory, TemplateSection
 from xlsxreport.template.template import TableTemplate
 from xlsxreport.validate import IssueLevel, check_template
@@ -235,6 +236,88 @@ class TestTemplateContainers:
         settings = TableTemplate.from_dict(default_template).settings
         settings.copy()["column_width"] = 10
         assert settings.to_dict() == default_template["settings"]
+
+
+class TestTableTemplateSettings:
+    @pytest.fixture()
+    def settings(self):
+        return TableTemplate(settings={"column_width": 45}).settings
+
+    def test_valid_assignment_sets_the_value(self, settings):
+        settings["freeze_cols"] = 2
+        assert settings.to_dict() == {"column_width": 45, "freeze_cols": 2}
+
+    @pytest.mark.parametrize(
+        "name, value, message",
+        [
+            ("colum_width", 45, "Did you mean 'column_width'"),
+            ("column_width", "wide", "column_width"),
+            ("column_width", -1, "column_width"),
+            (1, 45, "text"),
+        ],
+    )
+    @pytest.mark.parametrize("use_update_operator", [False, True])
+    def test_invalid_assignment_raises_and_keeps_the_settings(
+        self, settings, name, value, message, use_update_operator
+    ):
+        with pytest.raises(TemplateError, match=message):
+            if use_update_operator:
+                settings |= {name: value}
+            else:
+                settings[name] = value
+        assert settings.to_dict() == {"column_width": 45}
+
+    def test_deleting_a_setting_restores_its_default(self, settings):
+        del settings["column_width"]
+        assert settings["column_width"] == DEFAULT_SETTINGS["column_width"]
+
+    def test_get_returns_the_set_value_the_schema_default_or_the_fallback(self, settings):
+        assert settings.get("column_width") == 45
+        assert settings.get("freeze_cols") == DEFAULT_SETTINGS["freeze_cols"]
+        assert settings.get("unknown", "fallback") == "fallback"
+
+    def test_repr_shows_the_default_of_an_unset_setting(self, settings):
+        assert f": {DEFAULT_SETTINGS['freeze_cols']} (default)" in repr(settings)
+
+
+@pytest.mark.parametrize("name", ["formats", "conditional_formats"])
+class TestTableTemplateFormats:
+    VALID = {"formats": {"bold": True}, "conditional_formats": {"type": "2_color_scale"}}
+    REJECTED = {"formats": {"type": "2_color_scale"}, "conditional_formats": {"bold": True}}
+
+    def test_init_and_assignment_store_copies(self, name):
+        description = dict(self.VALID[name])
+        given = {"init": description}
+        formats = getattr(TableTemplate(**{name: given}), name)
+        formats["assigned"] = description
+        description["changed"] = True
+        given["other"] = {}
+        assert formats.to_dict() == {"init": self.VALID[name], "assigned": self.VALID[name]}
+
+    @pytest.mark.parametrize("key, value", [(1, {}), ("a", "bold"), ("a", None)])
+    @pytest.mark.parametrize("use_update_operator", [False, True])
+    def test_invalid_assignment_raises_and_keeps_the_formats(self, name, key, value, use_update_operator):
+        formats = getattr(TableTemplate(**{name: {"a": self.VALID[name]}}), name)
+        with pytest.raises(TemplateError):
+            if use_update_operator:
+                formats |= {key: value}
+            else:
+                formats[key] = value
+        assert formats.to_dict() == {"a": self.VALID[name]}
+
+    @pytest.mark.parametrize("use_copy", [False, True])
+    def test_description_rejected_by_xlsxwriter_warns_and_is_stored(self, name, use_copy):
+        formats = getattr(TableTemplate(), name)
+        if use_copy:
+            formats = formats.copy()
+        with pytest.warns(TemplateWarning, match="'a'"):
+            formats["a"] = self.REJECTED[name]
+        assert formats.to_dict() == {"a": self.REJECTED[name]}
+
+    def test_setdefault_returns_the_stored_description(self, name):
+        formats = getattr(TableTemplate(), name)
+        formats.setdefault("a", self.VALID[name])["changed"] = True
+        assert formats.to_dict() == {"a": {**self.VALID[name], "changed": True}}
 
 
 class TestTableTemplateSections:
