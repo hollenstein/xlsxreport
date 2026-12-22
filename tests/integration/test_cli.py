@@ -715,7 +715,7 @@ class TestTemplatesAddCommand:
 
 
 class TestInitCommand:
-    def test_writes_valid_starter_template_with_default_settings(self, run_cli, tmp_path, monkeypatch):
+    def test_writes_valid_starter_template_with_default_settings_and_supheaders(self, run_cli, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
         result = run_cli("init")
         assert result.exit_code == 0, result.stderr
@@ -723,7 +723,7 @@ class TestInitCommand:
         assert target.is_file()
         assert check_template(target) == []
         document = yaml.safe_load(target.read_text(encoding="utf-8"))
-        assert document["settings"] == DEFAULT_SETTINGS
+        assert document["settings"] == DEFAULT_SETTINGS | {"write_supheader": True}
 
     def test_starter_section_examples_are_valid_when_uncommented(self, run_cli, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
@@ -883,6 +883,24 @@ class TestCliSharedBehavior:
         result = run_cli(*args)
         assert result.exit_code == 0, result.stderr
         assert "Usage:" in result.stdout
+
+    @pytest.mark.parametrize("args", [["compile", TABLE], ["validate"], ["init", "--from"]])
+    @pytest.mark.parametrize(
+        "name, suggestion",
+        [("maxquant", "'maxquant.yaml'"), ("my_templat.yaml", "'my_template.yaml'"), ("other.yaml", None)],
+    )
+    def test_missing_template_suggests_a_similar_name(
+        self, run_cli, tmp_path, appdir, monkeypatch, args, name, suggestion
+    ):
+        monkeypatch.chdir(tmp_path)
+        appdir.mkdir()
+        shutil.copy(TEMPLATE, appdir / "my_template.yaml")
+        result = run_cli(*args, name)
+        assert result.exit_code == 2
+        if suggestion is None:
+            assert "Did you mean" not in result.stderr
+        else:
+            assert f"Did you mean {suggestion}?" in result.stderr
 
     def test_deprecated_entries_are_hidden_from_help(self, run_cli):
         assert "appdir" not in run_cli("--help").stdout

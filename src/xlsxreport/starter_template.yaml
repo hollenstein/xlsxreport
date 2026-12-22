@@ -112,7 +112,7 @@ settings:
   column_width: 64
   log2_tag: ""
   append_remaining_columns: false
-  write_supheader: false  # set to true to show section supheaders
+  write_supheader: true
   evaluate_log2_transformation: false
   remove_duplicate_columns: true
   add_autofilter: true

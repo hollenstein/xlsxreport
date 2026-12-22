@@ -10,11 +10,13 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
+from difflib import get_close_matches
 from enum import Enum
 
 from cyclopts import App, CycloptsError, Parameter
 
 from xlsxreport import __version__, get_template_path
+from xlsxreport.appdir import list_templates
 from xlsxreport.validate import IssueLevel, TemplateIssue
 
 PATH_STYLE = "yellow"
@@ -96,6 +98,8 @@ def echo_template_issues(issues: list[TemplateIssue]) -> None:
 def resolve_template_path(template: str, *, param_name: str = "TEMPLATE") -> str:
     """Resolve a template path or filename, raising `CycloptsError` if not found.
 
+    The error suggests the available template with the most similar name, if any.
+
     Args:
         template: File path or template filename to resolve.
         param_name: Parameter name shown in the error message. Defaults to
@@ -111,10 +115,14 @@ def resolve_template_path(template: str, *, param_name: str = "TEMPLATE") -> str
     try:
         return get_template_path(template)
     except FileNotFoundError as error:
+        # Compared without extension, which would make unrelated short names similar.
+        names = {pathlib.Path(file.name).stem: file.name for file in list_templates()}
+        matches = get_close_matches(pathlib.Path(template).stem, names, n=1)
+        suggestion = f" Did you mean {names[matches[0]]!r}?" if matches else ""
         raise CycloptsError(
             msg=(
                 f"Invalid value for '{param_name}': "
-                f"{format_path(template)} does not exist."
+                f"{format_path(template)} does not exist.{suggestion}"
             )
         ) from error
 

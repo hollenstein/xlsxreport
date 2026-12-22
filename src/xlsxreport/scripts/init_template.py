@@ -30,9 +30,10 @@ def init_command(
     """Create a new YAML template file to edit.
 
     Without --from, copies the starter template bundled with XlsxReport, which \
-includes default settings, common formats and commented-out examples of the four \
-section types. With --from, copies an existing template given by filename (searched \
-in the user template directory and bundled templates) or file path.
+includes default settings with supheaders switched on, common formats and \
+commented-out examples of the four section types. With --from, copies an \
+existing template given by filename (searched in the user template directory and \
+bundled templates) or file path.
 
     Comments in the source template are preserved.
 
