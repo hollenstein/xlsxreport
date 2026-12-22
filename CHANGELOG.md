@@ -55,6 +55,8 @@
 - Every `xlsxreport compile -o` that names a directory now exits with 2, including non-existent paths ending in `/` or `\`.
 - `xlsxreport compile` exits with 2 instead of 1 when the output directory does not exist.
 - `xlsxreport compile` exits with 1 and prints a readable message instead of a traceback for an unreadable table (such as an empty file or an Excel file), a template file that is not UTF-8 text, content Excel cannot hold, or a locked or unwritable report file.
+- `xlsxreport compile` exits with 1 and writes no report when no section of the template matches a column of the table, for example because of a wrong separator, also with `append_remaining_columns: true`. Before, it wrote a report without the template's columns. A template without any sections is only accepted with `append_remaining_columns: true`.
+- The CLI prints warnings as `Warning: <message>` on stderr, without the path and source line of the Python code.
 - On Windows, wildcards (`*`), `~` and `%VAR%` in CLI arguments are no longer expanded by the program.
 
 ### Fixes

@@ -54,6 +54,9 @@ def compile_excel_command(
 filepath. If no file is found, the xlsxreport appdata directory is searched, \
 and finally the default templates bundled with the package.
 
+    If no section of the template matches a column of the table, no report is \
+written.
+
     Args:
         infile: Path to the input tabular file.
         template: Path or filename of the formatting template file.
@@ -92,6 +95,8 @@ use only those rows, and problems in later rows stay hidden.
     table = read_table(infile, sep, nrows=nrows)
 
     try:
+        table_match = match_columns(table, table_template)
+        _check_has_content(table_match, table_template, infile, template_path)
         write_report(table, table_template, report_path, tab_name="Report")
     except xlsxwriter.exceptions.FileCreateError as error:
         cause = error.args[0] if error.args else error
@@ -106,7 +111,6 @@ use only those rows, and problems in later rows stay hidden.
             f"template {format_path(template_path)}: {_format_error_with_notes(error)}"
         ) from error
 
-    table_match = match_columns(table, table_template)
     echo(_format_summary(table_match))
     if reveal:
         reveal_path(report_path, note="Report was written to")
@@ -126,6 +130,32 @@ def _get_report_output_path(
         return outfile
     suffix = ".preview.xlsx" if preview else ".report.xlsx"
     return str(infile.with_suffix(suffix))
+
+
+def _check_has_content(
+    table_match: TableMatch,
+    table_template: TableTemplate,
+    infile: pathlib.Path,
+    template_path: str,
+) -> None:
+    """Raise a `CommandError` if the template selects no columns for the report.
+
+    A template without sections is accepted if it appends the remaining columns.
+    """
+    if any(section.matched for section in table_match.sections):
+        return
+    if table_match.sections:
+        raise CommandError(
+            f"No section of the template {format_path(template_path)} matches a column "
+            f"of the table {format_path(infile)}, so no report was written. Use --sep "
+            "if the file has another separator, or run 'xlsxreport validate TEMPLATE "
+            "--table TABLE' to compare the template with the table."
+        )
+    if not table_template.settings["append_remaining_columns"]:
+        raise CommandError(
+            f"The template {format_path(template_path)} has no sections, so no report "
+            "was written. Add at least one section to the template."
+        )
 
 
 def _format_summary(table_match: TableMatch) -> str:

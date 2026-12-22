@@ -23,6 +23,7 @@ from xlsxreport import template_reference
 from xlsxreport.schemas import DEFAULT_SETTINGS, SectionCategory, identify_section_category
 from xlsxreport.scripts import _app
 from xlsxreport.scripts.cli import main
+from xlsxreport.scripts.init_template import STARTER_TEMPLATE
 from xlsxreport.validate import IssueLevel, TemplateIssue, check_template
 
 TESTDATA = Path(__file__).parent / "testdata"
@@ -160,6 +161,54 @@ class TestCompileCommand:
         assert result.exit_code == 1
         assert "--sep" in result.stderr
         assert not (tmp_path / "table.report.xlsx").exists()
+
+    @pytest.mark.parametrize(
+        "content, options, messages",
+        [
+            ("sections: {ids: {columns: [ID]}}\n", ["--sep", ";"], ["--sep", "validate"]),
+            (
+                "sections: {ids: {columns: [Unknown]}}\nsettings: {append_remaining_columns: true}\n",
+                [],
+                ["--sep", "validate"],
+            ),
+            (STARTER_TEMPLATE.read_text(encoding="utf-8"), [], ["no sections"]),
+            ("sections: {ids: {columns: [ID, ID]}}\n", [], ["'ID'"]),
+        ],
+        ids=["wrong separator", "only remaining columns", "starter template", "column selected twice"],
+    )
+    def test_template_that_does_not_fit_exits_with_1_without_report(
+        self, run_cli, tmp_path, content, options, messages
+    ):
+        (tmp_path / "table.csv").write_text("ID,Value\n1,2\n", encoding="utf-8")
+        (tmp_path / "template.yaml").write_text(content, encoding="utf-8")
+        result = run_cli("compile", tmp_path / "table.csv", tmp_path / "template.yaml", *options)
+        assert result.exit_code == 1
+        assert all(message in result.stderr for message in messages)
+        assert not (tmp_path / "table.report.xlsx").exists()
+
+    @pytest.mark.filterwarnings("default::UserWarning")
+    def test_template_without_sections_can_append_all_columns(self, run_cli, tmp_path):
+        (tmp_path / "table.csv").write_text("ID,Value\n1,2\n", encoding="utf-8")
+        template = tmp_path / "template.yaml"
+        template.write_text("sections: {}\nsettings: {append_remaining_columns: true}\n", encoding="utf-8")
+        result = run_cli("compile", tmp_path / "table.csv", template)
+        assert result.exit_code == 0, result.stderr
+        assert read_report(tmp_path / "table.report.xlsx") == (["Report"], 2)
+
+    @pytest.mark.filterwarnings("default::UserWarning")
+    def test_warnings_are_printed_to_stderr_without_source_lines(self, run_cli, tmp_path):
+        (tmp_path / "table.csv").write_text("ID\n1\n", encoding="utf-8")
+        template = tmp_path / "template.yaml"
+        template.write_text(
+            "sections: {ids: {columns: [ID], format: missing}}\nsettings: {unknown: 1}\n", encoding="utf-8"
+        )
+        result = run_cli("compile", tmp_path / "table.csv", template)
+        assert result.exit_code == 0, result.stderr
+        lines = result.stderr.splitlines()
+        assert len(lines) == 2
+        assert all(line.startswith("Warning: ") for line in lines)
+        assert "unknown" in lines[0]
+        assert "missing" in lines[1]
 
     def test_no_report_file_is_written_when_writing_the_report_fails(self, run_cli, tmp_path):
         long_table = tmp_path / "table.tsv"

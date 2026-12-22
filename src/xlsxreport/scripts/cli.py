@@ -4,11 +4,18 @@ from __future__ import annotations
 
 import io
 import sys
+import warnings
 from collections.abc import Sequence
 
 from cyclopts import CycloptsError
 
-from xlsxreport.scripts._app import ERROR_STYLE, CommandError, app, echo
+from xlsxreport.scripts._app import (
+    ERROR_STYLE,
+    WARNING_STYLE,
+    CommandError,
+    app,
+    echo,
+)
 from xlsxreport.scripts.appdir import appdir_command
 from xlsxreport.scripts.compile_excel import compile_excel_command
 from xlsxreport.scripts.init_template import init_command
@@ -37,12 +44,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     """
     _configure_streams()
     try:
-        result = app(
-            argv,
-            result_action="return_value",
-            exit_on_error=False,
-            print_error=False,
-        )
+        with warnings.catch_warnings():  # restores `showwarning` afterwards
+            warnings.showwarning = _show_warning
+            result = app(
+                argv,
+                result_action="return_value",
+                exit_on_error=False,
+                print_error=False,
+            )
     except CycloptsError as error:
         echo(("Error:", ERROR_STYLE), f" {error}", err=True)
         return 2
@@ -50,6 +59,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         echo(("Error:", ERROR_STYLE), f" {error}", err=True)
         return 1
     return result if isinstance(result, int) else 0
+
+
+def _show_warning(message: Warning | str, *args: object, **kwargs: object) -> None:
+    """Write only the message of a Python warning to stderr, not the source line."""
+    echo(("Warning:", WARNING_STYLE), f" {message}", err=True)
 
 
 def _configure_streams() -> None:

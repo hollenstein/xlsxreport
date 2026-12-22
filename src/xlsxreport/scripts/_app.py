@@ -19,7 +19,8 @@ from xlsxreport.validate import IssueLevel, TemplateIssue
 
 PATH_STYLE = "yellow"
 ERROR_STYLE = "red"
-_LEVEL_STYLES = {IssueLevel.ERROR: "bright_red", IssueLevel.WARNING: "bright_blue"}
+WARNING_STYLE = "bright_blue"
+_LEVEL_STYLES = {IssueLevel.ERROR: "bright_red", IssueLevel.WARNING: WARNING_STYLE}
 
 app = App(
     name="xlsxreport",
