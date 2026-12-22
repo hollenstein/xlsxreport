@@ -3,72 +3,46 @@ XlsxReport is a Python package to automatically generate formatted Excel reports
 from tabular data. YAML template files are used to describe how the content of a
 table should be formatted in the Excel report.
 
-Exposes the following functions and classes:
-    - get_template_path (function): Returns the path to a template file. Returns the
-        specified path if the file exists, otherwise looks for the file in the
-        XlsxReport app directory.
-    - prepare_compiled_sections (function): Generate a list of `CompiledSection`s from a
-        table (pandas.DataFrame) and a `TableTemplate`.
-    - match_columns (function): Returns which columns of a table each section of a
-        template writes to a report, which template columns the table doesn't have, and
-        which table columns no section uses.
-    - TableMatch, SectionMatch, MatchedColumn and UnmatchedColumn (classes): The result
-        of `match_columns`.
-    - TableTemplate (class): Python representation of a YAML template file. Can be
-        used to load, edit, and save table template files.
-    - ReportBuilder (class): Provides an interface for building multi-tab Excel reports.
-    - write_report (function): Writes a formatted single-tab Excel report from a
-        table and a `TableTemplate` without a table of contents.
-    - SectionWriter (class): Provides an interface for writing a list of
-        `CompiledSection`s to an Excel file by using the `xlsxwriter` package.
-    - XlsxReportError (class): Base class of the errors raised by XlsxReport.
-    - TemplateError (class): Raised for an invalid template. Subclasses ValueError.
-    - TemplateWarning (class): Warning about a template or how it matches a table.
-    - check_template (function): Returns the errors and warnings of a template file or
-        mapping, the same check as `xlsxreport validate`.
-    - TemplateIssue (class) and IssueLevel (enum): The errors and warnings that
-        `check_template` returns.
-    - template_reference (function): Returns all settings and section parameters that a
-        template can have, with their types, defaults and descriptions.
-    - TemplateParameter (class): A parameter that `template_reference` returns.
+Functions and classes for everyday use:
+
+- `TableTemplate`: Template that can be loaded from a YAML file, edited and saved.
+- `ReportBuilder`: Builder of Excel reports with several tabs.
+- `write_report`: Write a table to an Excel report with a single tab.
+- `get_template_path`: Return the path of a template from its name or file path.
+- `list_templates`: Return the templates that can be used by name.
+- `check_template`: Return the errors and warnings of a template.
+- `match_columns`: Return how the columns of a table match a template.
+- `template_reference`: Return the parameters that a template can have.
+
+Public modules with further classes:
+
+- `xlsxreport.exceptions`: The errors and warnings of XlsxReport.
+- `xlsxreport.template`: `TableTemplate` and the classes of its parts.
+- `xlsxreport.validate`: The classes of the result of `check_template`.
+- `xlsxreport.compiler`: The classes of the result of `match_columns`.
+- `xlsxreport.appdir`: The class of the entries that `list_templates` returns.
+- `xlsxreport.reference`: The class of the entries that `template_reference` returns.
+
+A name is public if it is listed in `__all__` of `xlsxreport` or of one of these
+modules. Everything else is internal and can change in any release.
 """
 
 from importlib.metadata import PackageNotFoundError, version
 
-from xlsxreport.appdir import get_template_path
+from xlsxreport.appdir import get_template_path, list_templates
 from xlsxreport.builder import ReportBuilder, write_report
-from xlsxreport.compiler import (
-    MatchedColumn,
-    SectionMatch,
-    TableMatch,
-    UnmatchedColumn,
-    match_columns,
-    prepare_compiled_sections,
-)
-from xlsxreport.exceptions import TemplateError, TemplateWarning, XlsxReportError
-from xlsxreport.reference import TemplateParameter, template_reference
+from xlsxreport.compiler import match_columns
+from xlsxreport.reference import template_reference
 from xlsxreport.template import TableTemplate
-from xlsxreport.validate import IssueLevel, TemplateIssue, check_template
-from xlsxreport.writer import SectionWriter
+from xlsxreport.validate import check_template
 
 __all__ = [
-    "IssueLevel",
-    "MatchedColumn",
     "ReportBuilder",
-    "SectionMatch",
-    "SectionWriter",
-    "TableMatch",
     "TableTemplate",
-    "TemplateError",
-    "TemplateIssue",
-    "TemplateParameter",
-    "TemplateWarning",
-    "UnmatchedColumn",
-    "XlsxReportError",
     "check_template",
     "get_template_path",
+    "list_templates",
     "match_columns",
-    "prepare_compiled_sections",
     "template_reference",
     "write_report",
 ]

@@ -26,6 +26,8 @@ from xlsxreport.validate import (
     undefined_format_names,
 )
 
+__all__ = ["MatchedColumn", "SectionMatch", "TableMatch", "UnmatchedColumn"]
+
 BORDER_TYPE: int = 2  # 2 = thick line, see xlsxwriter.format.Format().set_border()
 DEFAULT_FORMAT = {"num_format": "General"}
 REMAINING_COL_FORMAT = {"num_format": "General"}

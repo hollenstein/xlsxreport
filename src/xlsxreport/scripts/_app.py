@@ -15,8 +15,7 @@ from enum import Enum
 
 from cyclopts import App, CycloptsError, Parameter
 
-from xlsxreport import __version__, get_template_path
-from xlsxreport.appdir import list_templates
+from xlsxreport import __version__, get_template_path, list_templates
 from xlsxreport.validate import IssueLevel, TemplateIssue
 
 PATH_STYLE = "yellow"

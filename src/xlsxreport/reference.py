@@ -16,6 +16,8 @@ from xlsxreport.schemas import (
     SETTINGS_SCHEMA,
 )
 
+__all__ = ["TemplateParameter"]
+
 
 @dataclass(frozen=True)
 class TemplateParameter:

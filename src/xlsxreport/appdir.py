@@ -10,6 +10,8 @@ from typing import Literal
 
 import platformdirs
 
+__all__ = ["TemplateFile"]
+
 APPNAME = "XlsxReport"
 
 

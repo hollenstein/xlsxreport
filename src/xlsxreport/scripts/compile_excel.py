@@ -9,13 +9,9 @@ import xlsxwriter.exceptions  # type: ignore
 from cyclopts import Parameter, validators
 from cyclopts.types import ExistingFile
 
-from xlsxreport import (
-    TableMatch,
-    TableTemplate,
-    TemplateError,
-    match_columns,
-    write_report,
-)
+from xlsxreport import TableTemplate, match_columns, write_report
+from xlsxreport.compiler import TableMatch
+from xlsxreport.exceptions import TemplateError
 from xlsxreport.scripts._app import (
     PATH_STYLE,
     CommandError,

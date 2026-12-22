@@ -310,6 +310,12 @@ class ReportBuilder:
         method of the tab writer is called during the report building process to write
         the tab content to the specified tab of the Excel file.
 
+        A custom tab writer can be an instance of any class that has this method:
+
+        - `write(workbook, worksheet)`: Writes the content of the tab. Receives the
+          `xlsxwriter.Workbook` of the report and the
+          `xlsxwriter.worksheet.Worksheet` of the tab.
+
         Args:
             writer: A tab writer instance that will be used to write the tab content.
             tab_name: The name of the Excel tab, must be unique and follow Excel tab
@@ -343,9 +349,19 @@ class ReportBuilder:
         Subsequently, the `write` method of the TOC writer is called to write the table
         of contents to the specified tab of the Excel file.
 
-        args:
-            writer: The toc writer class that will be used to write the table of
-                content.
+        A custom TOC writer can be an instance of any class that has these methods:
+
+        - `set_tab_descriptions(tab_descriptions)`: Receives a dictionary with the names
+          of all tabs of the report as keys. Each value has the attributes
+          `tab_description`, `tab_color` (None if the tab has no color) and
+          `add_to_toc`.
+        - `write(workbook, worksheet)`: Writes the table of contents. Receives the
+          `xlsxwriter.Workbook` of the report and the
+          `xlsxwriter.worksheet.Worksheet` of the tab.
+
+        Args:
+            writer: A TOC writer instance that will be used to write the table of
+                contents.
             tab_name: The name of the Excel tab, must be unique and follow Excel tab
                 naming rules.
             tab_description: The description of the tab that will be added to the table

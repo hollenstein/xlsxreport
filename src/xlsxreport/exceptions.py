@@ -5,6 +5,8 @@ built-in base classes that earlier versions raised, so existing `except` clauses
 working.
 """
 
+__all__ = ["TemplateError", "TemplateWarning", "XlsxReportError"]
+
 
 class XlsxReportError(Exception):
     """Base class of the errors raised by XlsxReport."""

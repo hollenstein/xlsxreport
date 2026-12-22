@@ -10,6 +10,7 @@ from cyclopts import App, CycloptsError, Parameter
 from cyclopts.types import ExistingFile
 
 import xlsxreport.appdir
+from xlsxreport import check_template, list_templates
 from xlsxreport.scripts._app import (
     PATH_STYLE,
     CommandError,
@@ -21,7 +22,7 @@ from xlsxreport.scripts._app import (
     handle_template_read_errors,
     reveal_path,
 )
-from xlsxreport.validate import IssueLevel, check_template
+from xlsxreport.validate import IssueLevel
 
 templates_app = App(
     name="templates",
@@ -52,7 +53,7 @@ def list_command(*, as_json: Annotated[bool, Parameter(name="--json")] = False) 
     Args:
         as_json: Print the result as JSON.
     """
-    templates = xlsxreport.appdir.list_templates()
+    templates = list_templates()
     if as_json:
         echo_json({"templates": templates})
         return
@@ -120,7 +121,7 @@ A template with warnings is added and its warnings are printed.
     echo(f"Added {file.name} to ", (format_path(target), PATH_STYLE))
     if any(
         template.name == file.name and template.overrides_bundled
-        for template in xlsxreport.appdir.list_templates()
+        for template in list_templates()
     ):
         echo("It is used instead of the bundled template with the same name.")
     return 0

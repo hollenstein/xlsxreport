@@ -9,7 +9,9 @@ from typing import Annotated
 from cyclopts import CycloptsError, Parameter
 from cyclopts.types import ExistingFile
 
-from xlsxreport import TableMatch, TableTemplate, TemplateWarning, match_columns
+from xlsxreport import TableTemplate, check_template, match_columns
+from xlsxreport.compiler import TableMatch
+from xlsxreport.exceptions import TemplateWarning
 from xlsxreport.scripts._app import (
     PATH_STYLE,
     CommandError,
@@ -23,7 +25,7 @@ from xlsxreport.scripts._app import (
     resolve_template_path,
 )
 from xlsxreport.scripts._io import read_table
-from xlsxreport.validate import IssueLevel, TemplateIssue, check_template
+from xlsxreport.validate import IssueLevel, TemplateIssue
 
 
 def validate_command(

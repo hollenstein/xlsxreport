@@ -39,6 +39,8 @@ from xlsxreport.schemas import (
     identify_section_category,
 )
 
+__all__ = ["IssueLevel", "TemplateIssue"]
+
 
 class IssueLevel(Enum):
     """Severity of a `TemplateIssue`."""

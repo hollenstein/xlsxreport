@@ -8,7 +8,8 @@ from typing import Annotated
 
 from cyclopts import CycloptsError, Parameter
 
-from xlsxreport import TemplateParameter, template_reference
+from xlsxreport import template_reference
+from xlsxreport.reference import TemplateParameter
 from xlsxreport.schemas import SECTION_KIND_NAMES
 from xlsxreport.scripts._app import echo, echo_json
 

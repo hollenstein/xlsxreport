@@ -4,8 +4,6 @@ from pathlib import Path
 
 import pytest
 
-import xlsxreport
-import xlsxreport.validate
 from xlsxreport.validate import IssueLevel, TemplateIssue, check_template
 
 ERROR = IssueLevel.ERROR
@@ -20,11 +18,6 @@ def write_template(tmp_path: Path, text: str) -> Path:
 
 def issues_at(issues: list[TemplateIssue], level: IssueLevel, path: tuple) -> list[str]:
     return [issue.message for issue in issues if issue.level is level and issue.path == path]
-
-
-@pytest.mark.parametrize("name", ["check_template", "IssueLevel", "TemplateIssue"])
-def test_public_names_are_exported_from_the_package(name):
-    assert getattr(xlsxreport, name) is getattr(xlsxreport.validate, name)
 
 
 class TestCheckTemplate:

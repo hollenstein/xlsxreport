@@ -3,8 +3,8 @@
 ## [Unreleased]
 
 ### Added
-- The exceptions `XlsxReportError` and `TemplateError` (a `ValueError`) and the warning `TemplateWarning` (a `UserWarning`) are exported from `xlsxreport`.
-- `xlsxreport.check_template` returns all errors and warnings of a template file or mapping as `TemplateIssue`s (with `IssueLevel`). `xlsxreport validate` uses this one check. Each issue names the parameter it concerns, and unknown section parameters get a suggestion for the name they may have meant.
+- The exceptions `XlsxReportError` and `TemplateError` (a `ValueError`) and the warning `TemplateWarning` (a `UserWarning`) in `xlsxreport.exceptions`.
+- `xlsxreport.check_template` returns all errors and warnings of a template file or mapping as `TemplateIssue`s (with an `IssueLevel`; both classes are in `xlsxreport.validate`). `xlsxreport validate` uses this one check. Each issue names the parameter it concerns, and unknown section parameters get a suggestion for the name they may have meant.
 - `xlsxreport validate` finds duplicate keys in a template file, for example two sections with the same name, and reports them as errors.
 - `xlsxreport validate --strict` also exits with 1 on warnings.
 - `TableTemplate.from_yaml` creates a template from the text of a YAML template and checks it like `TableTemplate.load`.
@@ -17,13 +17,15 @@
 - `xlsxreport validate --json` prints the errors and warnings of the template, and the match with the table, as JSON.
 - `xlsxreport compile --nrows N` compiles a quick preview from the first `N` rows. Without `-o`, the preview is written to `<name>.preview.xlsx` instead of `<name>.report.xlsx`.
 - `xlsxreport compile` prints a one-line summary of matched sections, matched columns, missing template columns, and unused table columns after writing the report.
-- `xlsxreport reference [PARAMETER]` shows the settings and section parameters that a template can have, with their types, defaults and descriptions. With `--json`, it prints them as JSON. `xlsxreport.template_reference()` returns the same as a list of `TemplateParameter`s.
+- `xlsxreport reference [PARAMETER]` shows the settings and section parameters that a template can have, with their types, defaults and descriptions. With `--json`, it prints them as JSON. `xlsxreport.template_reference()` returns the same as a list of `TemplateParameter`s (in `xlsxreport.reference`).
 - `xlsxreport --version` prints the installed version.
 - `TemplateSection` can be edited like a dictionary: `del`, `pop`, `setdefault`, `update`, `keys`, `len` and iteration work. Each change is checked, and an invalid change raises a `TemplateError` and leaves the section unchanged. `update` checks all its changes together, so one call can change the kind of a section and set parameters that only the new kind allows.
 - `TableTemplate.copy()` and `TemplateSection.copy()` return a copy that is independent of the original.
 - `template.sections.duplicate(name, new_name, to=None, **changes)` adds a copy of a section under a new name, by default at the end, and sets the given parameters in the copy, for example `template.sections.duplicate("Intensity", "LFQ", tag="LFQ intensity")`.
 - `xlsxreport.write_report(table, template, path, tab_name="Report")` writes a single formatted Excel tab without a table of contents from a `TableTemplate`. To use a template file or a template name, load it with `TableTemplate.load(get_template_path(...))`. `xlsxreport compile` now uses it too.
-- `xlsxreport.match_columns(table, template)` returns how a template matches a table, without writing a report: the columns that each section writes and their headers, the template columns and labels that the table doesn't have (with similar column names as suggestions), and the table columns that no section uses.
+- `xlsxreport.match_columns(table, template)` returns how a template matches a table, without writing a report: the columns that each section writes and their headers, the template columns and labels that the table doesn't have (with similar column names as suggestions), and the table columns that no section uses. The classes of the result (`TableMatch`, `SectionMatch`, `MatchedColumn` and `UnmatchedColumn`) are in `xlsxreport.compiler`.
+- `xlsxreport.list_templates()` returns the templates that can be used by name as a list of `TemplateFile`s (in `xlsxreport.appdir`), like `xlsxreport templates list`.
+- The public API is defined by `__all__` of `xlsxreport` and of its public modules `exceptions`, `template`, `validate`, `compiler`, `appdir` and `reference`. All other names are internal and can change in any release. `xlsxreport.template` now also exports `TableTemplateSections`, `TableTemplateSettings`, `TableTemplateFormats` and `TableTemplateConditionalFormats`.
 - The section parameter `hidden` groups and hides the columns of a section in the Excel sheet. Adjacent hidden sections form one group with one expand button. The parameter `hide_section`, which older versions used for this, is still not allowed, but its error now points to `hidden`.
 - The section parameter `min_section_width` sets a minimum total width of a section in pixels. The columns of a narrower section are widened equally, for example so that a long supheader fits. In a comparison section, it applies to each comparison group.
 
@@ -80,6 +82,7 @@
 
 ### Removed
 - Breaking: the old validation API in `xlsxreport.validate` (`ErrorLevel`, `ValidationError`, `ValidationErrorType`, `MainSections` and the `validate_*` functions) and `xlsxreport.schemas.TEMPLATE_SCHEMA`. Use `xlsxreport.check_template` instead.
+- Breaking: `prepare_compiled_sections` and `SectionWriter` can no longer be imported from `xlsxreport`, because they are internal. Use `xlsxreport.write_report` or `xlsxreport.ReportBuilder` to write a report.
 
 ## [0.1.2] - 2026-12-16
 
