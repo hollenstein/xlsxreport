@@ -58,6 +58,7 @@
 - On Windows, wildcards (`*`), `~` and `%VAR%` in CLI arguments are no longer expanded by the program.
 
 ### Fixes
+- `xlsxreport compile` exits with 1 when the rows of the table have more fields than the header, for example because of decimal commas in a `.csv` file or row names without a column name. Before, the values were silently written under the wrong headers and the first columns were lost. A single separator at the end of the rows is still accepted, and no longer shifts the values. `xlsxreport inspect` checks this too.
 - `xlsxreport validate` exits with 1 and prints an error when the template file is not a text file with UTF-8 encoding, instead of showing a traceback.
 - Hidden columns now keep their width when expanded in Excel, and the collapsed flag moves to the column after the hidden group. Remaining columns added by `append_remaining_columns` now use the template's `column_width` setting instead of the default width.
 - `update` and `|=` on `template.settings`, `template.formats` and `template.conditional_formats` check all entries first. If any entry is invalid, they raise one `TemplateError` that lists every error and leave the template unchanged. Before, the entries in front of the invalid one were already applied.

@@ -151,6 +151,16 @@ class TestCompileCommand:
         assert "widht" in result.stderr
         assert not (tmp_path / "table.report.xlsx").exists()
 
+    def test_rows_with_more_fields_than_the_header_exit_with_1(self, run_cli, tmp_path):
+        wide_table = tmp_path / "table.csv"
+        wide_table.write_text("ID,Value A,Value B\n1,3,5,7\n2,3,5,8\n", encoding="utf-8")
+        template = tmp_path / "template.yaml"
+        template.write_text("sections: {all: {columns: [ID, Value A, Value B]}}\n", encoding="utf-8")
+        result = run_cli("compile", wide_table, template)
+        assert result.exit_code == 1
+        assert "--sep" in result.stderr
+        assert not (tmp_path / "table.report.xlsx").exists()
+
     def test_no_report_file_is_written_when_writing_the_report_fails(self, run_cli, tmp_path):
         long_table = tmp_path / "table.tsv"
         pd.DataFrame({"Protein ID": ["a" * 32_768]}).to_csv(long_table, sep="\t", index=False)
@@ -433,6 +443,8 @@ class TestInspectCommand:
             ("empty.tsv", b"", "is empty"),
             ("excel.xlsx", b"PK\x03\x04\x9c", "UTF-8"),
             ("ragged.tsv", b"a\tb\n1\t2\n1\t2\t3\n", "--sep"),
+            ("wide.csv", b"ID,Value A,Value B\n1,3,5,7\n2,3,5,8\n", "more fields than the header"),
+            ("row_names.csv", b"ID,Value\nx,1,NA\ny,2,NA\n", "more fields than the header"),
             ("broken.zip", b"not a zip file", "could not be read"),
         ],
     )
@@ -443,6 +455,15 @@ class TestInspectCommand:
         assert result.stdout == ""
         assert filename in result.stderr
         assert message in result.stderr
+
+    def test_separator_at_the_end_of_rows_does_not_shift_the_values(self, run_cli, tmp_path):
+        table = tmp_path / "trailing.csv"
+        table.write_text("a,b\nx,1,\ny,2,\n", encoding="utf-8")
+        result = run_cli("inspect", table, "--json")
+        assert result.exit_code == 0, result.stderr
+        columns = json.loads(result.stdout)["columns"]
+        assert [column["name"] for column in columns] == ["a", "b"]
+        assert columns[1]["dtype"] == "int64"
 
     @pytest.mark.parametrize("name", ["missing.tsv", "."])
     def test_missing_table_or_directory_exits_with_2(self, run_cli, tmp_path, name):
