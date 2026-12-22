@@ -22,7 +22,7 @@
 - `TemplateSection` can be edited like a dictionary: `del`, `pop`, `setdefault`, `update`, `keys`, `len` and iteration work. Each change is checked, and an invalid change raises a `TemplateError` and leaves the section unchanged. `update` checks all its changes together, so one call can change the kind of a section and set parameters that only the new kind allows.
 - `TableTemplate.copy()` and `TemplateSection.copy()` return a copy that is independent of the original.
 - `template.sections.duplicate(name, new_name, to=None, **changes)` adds a copy of a section under a new name, by default at the end, and sets the given parameters in the copy, for example `template.sections.duplicate("Intensity", "LFQ", tag="LFQ intensity")`.
-- `xlsxreport.write_report(table, template, path, tab_name="Report")` writes a single formatted Excel tab without a table of contents from a `TableTemplate`, a template file path, or a template name resolved like in the CLI. `xlsxreport compile` now uses it too.
+- `xlsxreport.write_report(table, template, path, tab_name="Report")` writes a single formatted Excel tab without a table of contents from a `TableTemplate`. To use a template file or a template name, load it with `TableTemplate.load(get_template_path(...))`. `xlsxreport compile` now uses it too.
 - `xlsxreport.match_columns(table, template)` returns how a template matches a table, without writing a report: the columns that each section writes and their headers, the template columns and labels that the table doesn't have (with similar column names as suggestions), and the table columns that no section uses.
 - The section parameter `hidden` groups and hides the columns of a section in the Excel sheet. Adjacent hidden sections form one group with one expand button. The parameter `hide_section`, which older versions used for this, is still not allowed, but its error now points to `hidden`.
 - The section parameter `min_section_width` sets a minimum total width of a section in pixels. The columns of a narrower section are widened equally, for example so that a long supheader fits. In a comparison section, it applies to each comparison group.
@@ -57,6 +57,8 @@
 - `xlsxreport compile` exits with 1 and prints a readable message instead of a traceback for an unreadable table (such as an empty file or an Excel file), a template file that is not UTF-8 text, content Excel cannot hold, or a locked or unwritable report file.
 - `xlsxreport compile` exits with 1 and writes no report when no section of the template matches a column of the table, for example because of a wrong separator, also with `append_remaining_columns: true`. Before, it wrote a report without the template's columns. A template without any sections is only accepted with `append_remaining_columns: true`.
 - The CLI prints warnings as `Warning: <message>` on stderr, without the path and source line of the Python code.
+- `get_template_path` and `ReportBuilder` also accept a `pathlib.Path`. `get_template_path` always returns a string.
+- Breaking: `ReportBuilder.add_report_table` raises a `TypeError` immediately when the template is not a `TableTemplate`, for example a template name or swapped arguments. Before, the error came only when the report was built, and did not explain the problem.
 - On Windows, wildcards (`*`), `~` and `%VAR%` in CLI arguments are no longer expanded by the program.
 
 ### Fixes

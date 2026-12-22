@@ -18,7 +18,7 @@ Exposes the following functions and classes:
         used to load, edit, and save table template files.
     - ReportBuilder (class): Provides an interface for building multi-tab Excel reports.
     - write_report (function): Writes a formatted single-tab Excel report from a
-        table and a template (or template path/name) without a table of contents.
+        table and a `TableTemplate` without a table of contents.
     - SectionWriter (class): Provides an interface for writing a list of
         `CompiledSection`s to an Excel file by using the `xlsxwriter` package.
     - XlsxReportError (class): Base class of the errors raised by XlsxReport.

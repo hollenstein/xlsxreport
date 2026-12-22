@@ -10,15 +10,15 @@ import pandas as pd
 import xlsxwriter  # type: ignore
 import xlsxwriter.worksheet  # type: ignore
 
-from xlsxreport.appdir import get_template_path
 from xlsxreport.compiler import prepare_compiled_sections
 from xlsxreport.template import TableTemplate
+from xlsxreport.template.template import require_table_template
 from xlsxreport.writer import SectionWriter
 
 
 def write_report(
     table: pd.DataFrame,
-    template: TableTemplate | str | os.PathLike[str],
+    template: TableTemplate,
     path: str | os.PathLike[str],
     tab_name: str = "Report",
 ) -> None:
@@ -29,34 +29,22 @@ def write_report(
 
     Args:
         table: The table to write to the report.
-        template: A `TableTemplate`, or a path or name of a template file resolved
-            with `get_template_path`.
+        template: The template that describes how the table is formatted. To use a
+            template file or a template name, load it with
+            `TableTemplate.load(get_template_path(...))`.
         path: Output path of the Excel report file.
         tab_name: Name of the Excel tab, default "Report".
 
     Raises:
-        FileNotFoundError: If `template` is a string or path that `get_template_path`
-            cannot find.
         TemplateError: If the template is invalid.
-        TypeError: If `template` is not a `TableTemplate`, string or path, or if the
-            table contains unsupported values, non-string column names, or
-            timezone-aware datetimes.
+        TypeError: If `template` is not a `TableTemplate`, or if the table contains
+            unsupported values, non-string column names, or timezone-aware datetimes.
         ValueError: If `tab_name` is invalid or the table contains content Excel
             cannot hold.
     """
-    if isinstance(template, TableTemplate):
-        table_template = template
-    elif isinstance(template, (str, os.PathLike)):
-        template_path = get_template_path(os.fspath(template))
-        table_template = TableTemplate.load(template_path)
-    else:
-        raise TypeError(
-            f"Invalid `template` of type {type(template).__name__!r}. "
-            "Pass a TableTemplate, a file path, or a template name (the table is "
-            "the first argument)."
-        )
-    with ReportBuilder(os.fspath(path)) as builder:
-        builder.add_report_table(table, table_template, tab_name)
+    require_table_template(template)
+    with ReportBuilder(path) as builder:
+        builder.add_report_table(table, template, tab_name)
 
 
 class AbstractTabInfo(Protocol):
@@ -123,14 +111,14 @@ class ReportBuilder:
     _toc_writers: dict[str, AbstractTocWriter]
     _report_built: bool
 
-    def __init__(self, filepath: str):
+    def __init__(self, filepath: str | os.PathLike[str]):
         """Initialize the ReportBuilder instance.
 
         Args:
             filepath: The path of the Excel file where the report will be written.
         """
         self.workbook = None
-        self.filepath = filepath
+        self.filepath = os.fspath(filepath)
         self._tab_descriptions = {}
         self._tab_names = []
         self._tab_writers = {}
@@ -225,7 +213,12 @@ class ReportBuilder:
         Returns:
             The table template used for compiling the table sections that will be
             written to the Excel file tab.
+
+        Raises:
+            TypeError: If `table_template` is not a `TableTemplate`.
+            ValueError: If `tab_name` is invalid or already used.
         """
+        require_table_template(table_template)
         self.add_tab_writer(
             ReportTableWriter(table, table_template),
             tab_name,

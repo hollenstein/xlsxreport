@@ -51,10 +51,11 @@ import pandas as pd
 import xlsxreport
 
 table = pd.read_csv("./examples/proteinGroups.txt", sep="\t")
-xlsxreport.write_report(table, "maxquant.yaml", "./examples/proteinGroups.report.xlsx")
+template = xlsxreport.TableTemplate.load(xlsxreport.get_template_path("maxquant.yaml"))
+xlsxreport.write_report(table, template, "./examples/proteinGroups.report.xlsx")
 ```
 
-For reports with several tabs or a table of contents, use `xlsxreport.ReportBuilder` with `TableTemplate.load(xlsxreport.get_template_path(...))`.
+For reports with several tabs or a table of contents, use `xlsxreport.ReportBuilder`.
 
 > _**NOTE:** The `xlsxreport compile` command and the `xlsxreport.get_template_path` Python function first check if a valid file path is provided. If not, they search the application data directory and finally the default templates bundled with XlsxReport. This lets you use bundled templates right away and override or extend them in the application data directory without specifying full paths._
 

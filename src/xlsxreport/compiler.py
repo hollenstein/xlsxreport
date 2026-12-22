@@ -16,7 +16,8 @@ import pandas as pd
 
 from xlsxreport.exceptions import TemplateWarning
 from xlsxreport.schemas import DEFAULT_SETTINGS
-from xlsxreport.template import SectionCategory
+from xlsxreport.template import SectionCategory, TableTemplate
+from xlsxreport.template.template import require_table_template
 from xlsxreport.validate import (
     IssueLevel,
     check_template_document,
@@ -32,7 +33,7 @@ NAN_REPLACEMENT_SYMBOL = ""
 WHITESPACE_CHARS = " ."
 
 
-class TableTemplate(Protocol):
+class AbstractTableTemplate(Protocol):
     """Abstract class representing a table template."""
 
     @property
@@ -59,7 +60,7 @@ class TemplateSection(Protocol):
 class SectionCompiler(Protocol):
     """Protocol for section compilers."""
 
-    def __init__(self, table_template: TableTemplate): ...
+    def __init__(self, table_template: AbstractTableTemplate): ...
 
     def compile(
         self, section_template: dict, table: pd.DataFrame
@@ -184,7 +185,7 @@ class TableMatch:
 class StandardSectionCompiler:
     """Compiler for standard table sections."""
 
-    def __init__(self, table_template: TableTemplate):
+    def __init__(self, table_template: AbstractTableTemplate):
         self.formats = table_template.formats
         self.conditional_formats = table_template.conditional_formats
         self.settings = table_template.settings
@@ -233,7 +234,7 @@ class StandardSectionCompiler:
 class TagSectionCompiler:
     """Compiler for tag table sections."""
 
-    def __init__(self, table_template: TableTemplate):
+    def __init__(self, table_template: AbstractTableTemplate):
         self.formats = table_template.formats
         self.conditional_formats = table_template.conditional_formats
         self.settings = table_template.settings
@@ -291,7 +292,7 @@ class TagSectionCompiler:
 class LabelTagSectionCompiler:
     """Compiler for tag table sections."""
 
-    def __init__(self, table_template: TableTemplate):
+    def __init__(self, table_template: AbstractTableTemplate):
         self.formats = table_template.formats
         self.conditional_formats = table_template.conditional_formats
         self.settings = table_template.settings
@@ -349,7 +350,7 @@ class LabelTagSectionCompiler:
 class ComparisonSectionCompiler:
     """Compiler for comparison table sections."""
 
-    def __init__(self, table_template: TableTemplate):
+    def __init__(self, table_template: AbstractTableTemplate):
         self.std_compiler = StandardSectionCompiler(table_template)
 
     def compile(
@@ -399,7 +400,7 @@ def get_section_compiler(section_category: SectionCategory) -> type[SectionCompi
 
 
 def prepare_compiled_sections(
-    table_template: TableTemplate,
+    table_template: AbstractTableTemplate,
     table: pd.DataFrame,
 ) -> list[CompiledSection]:
     """Compile table sections from a table template and a table.
@@ -480,7 +481,8 @@ def match_columns(table: pd.DataFrame, template: TableTemplate) -> TableMatch:
 
     Raises:
         TemplateError: If the template has errors. The message lists all of them.
-        TypeError: If a column name of the table is not a string.
+        TypeError: If `template` is not a `TableTemplate`, or if a column name of the
+            table is not a string.
         ValueError: If a section selects the same column name more than once.
 
     Examples:
@@ -496,6 +498,7 @@ def match_columns(table: pd.DataFrame, template: TableTemplate) -> TableMatch:
         >>> match.unused_columns
         ('Protein',)
     """
+    require_table_template(template)
     _raise_template_errors(template)
     _check_column_names(table)
     # Numeric columns, because a section with `log2` rejects any other data type.
@@ -522,7 +525,7 @@ def match_columns(table: pd.DataFrame, template: TableTemplate) -> TableMatch:
 
 
 def compile_sections(
-    table_template: TableTemplate, table: pd.DataFrame
+    table_template: AbstractTableTemplate, table: pd.DataFrame
 ) -> list[CompiledSection]:
     """Compile table sections from a table template and a table.
 
@@ -550,7 +553,7 @@ def compile_sections(
 
 
 def compile_remaining_column_section(
-    table_template: TableTemplate,
+    table_template: AbstractTableTemplate,
     compiled_sections: Iterable[CompiledSection],
     table: pd.DataFrame,
 ) -> CompiledSection:
@@ -1147,7 +1150,7 @@ def eval_section_conditional_format(
 
 
 def _compile_written_sections(
-    table_template: TableTemplate, table: pd.DataFrame
+    table_template: AbstractTableTemplate, table: pd.DataFrame
 ) -> list[CompiledSection]:
     """Compile the sections with the columns that are written to the report.
 
@@ -1247,7 +1250,7 @@ def _join_names(names: Sequence, limit: int = 5) -> str:
     return joined
 
 
-def _raise_template_errors(table_template: TableTemplate) -> None:
+def _raise_template_errors(table_template: AbstractTableTemplate) -> None:
     """Raise one `TemplateError` for all errors of the template.
 
     Warnings are left out, because they were emitted when the template was created.
@@ -1265,7 +1268,7 @@ def _raise_template_errors(table_template: TableTemplate) -> None:
     raise_template_issues(errors, "The template")
 
 
-def _warn_undefined_formats(table_template: TableTemplate) -> None:
+def _warn_undefined_formats(table_template: AbstractTableTemplate) -> None:
     """Warn about format and conditional format names missing from the template."""
     for section_name, section in table_template.sections.items():
         section_template = section.to_dict()

@@ -64,19 +64,24 @@ class TestGetTemplatePath:
         monkeypatch.setattr(appdir, "locate_appdir", lambda: str(self.appdir))
         monkeypatch.chdir(tmp_path)
 
-    def test_valid_filepath(self, tmp_path):
+    @pytest.mark.parametrize("path_type", [str, pathlib.Path])
+    def test_valid_filepath(self, tmp_path, path_type):
         template_file = tmp_path / "custom.yaml"
         template_file.write_text("", encoding="utf-8")
-        assert appdir.get_template_path(str(template_file)) == str(template_file)
+        assert appdir.get_template_path(path_type(template_file)) == str(template_file)
 
-    def test_appdir_template_wins_over_bundled_template(self):
+    @pytest.mark.parametrize("path_type", [str, pathlib.Path])
+    def test_appdir_template_wins_over_bundled_template(self, path_type):
         self.appdir.mkdir()
         appdir_copy = self.appdir / "maxquant.yaml"
         appdir_copy.write_text("", encoding="utf-8")
-        assert appdir.get_template_path("maxquant.yaml") == appdir_copy.as_posix()
+        assert appdir.get_template_path(path_type("maxquant.yaml")) == appdir_copy.as_posix()
 
-    def test_falls_back_to_bundled_template_when_appdir_is_missing(self):
-        resolved = pathlib.Path(appdir.get_template_path("maxquant.yaml"))
+    @pytest.mark.parametrize("path_type", [str, pathlib.Path])
+    def test_falls_back_to_bundled_template_when_appdir_is_missing(self, path_type):
+        template_path = appdir.get_template_path(path_type("maxquant.yaml"))
+        assert isinstance(template_path, str)
+        resolved = pathlib.Path(template_path)
         assert resolved.is_file()
         assert resolved.name == "maxquant.yaml"
         assert resolved.parent.name == "default_templates"

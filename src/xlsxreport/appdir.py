@@ -57,7 +57,7 @@ def setup_appdir(overwrite_templates: bool = False) -> None:
     _copy_default_templates(data_dir, overwrite_templates)
 
 
-def get_template_path(template: str) -> str:
+def get_template_path(template: str | os.PathLike[str]) -> str:
     """Return the path to the specified template file.
 
     Searches for `template` in this order:
@@ -76,6 +76,7 @@ def get_template_path(template: str) -> str:
     Raises:
         FileNotFoundError: If `template` is not found in any of those locations.
     """
+    template = os.fspath(template)
     if pathlib.Path(template).is_file():
         return template
     if template in get_appdir_templates():

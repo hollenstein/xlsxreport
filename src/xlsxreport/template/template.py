@@ -8,6 +8,7 @@ file, and saving the template to a YAML file.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 from copy import deepcopy
 
@@ -170,7 +171,7 @@ class TableTemplate:
         return cls._from_checked_document(document)
 
     @classmethod
-    def load(cls, filepath) -> TableTemplate:
+    def load(cls, filepath: str | os.PathLike[str]) -> TableTemplate:
         """Load a table template YAML file and return a `TableTemplate` instance.
 
         The file is checked like `xlsxreport validate` checks it, except that format
@@ -188,7 +189,7 @@ class TableTemplate:
         with open(filepath, encoding="utf-8") as file:
             text = file.read()
         document, issues = check_template_text(text, undefined_formats=False)
-        raise_template_issues(issues, f"The template file {str(filepath)!r}")
+        raise_template_issues(issues, f"The template file {os.fspath(filepath)!r}")
         return cls._from_checked_document(document)
 
     @classmethod
@@ -207,7 +208,7 @@ class TableTemplate:
         )
         self.settings = TableTemplateSettings(main_sections["settings"])
 
-    def save(self, filepath) -> None:
+    def save(self, filepath: str | os.PathLike[str]) -> None:
         """Save the `TableTemplate` to a YAML file."""
         with open(filepath, "w", encoding="utf-8") as file:
             yaml.dump(
@@ -217,6 +218,27 @@ class TableTemplate:
                 sort_keys=False,
                 Dumper=IndentDumper,
             )
+
+
+def require_table_template(template: object) -> None:
+    """Raise a `TypeError` if `template` is not a `TableTemplate`.
+
+    Used by the functions that take a table and a template, so that a template name, a
+    path or swapped arguments give an error that shows the correct call.
+
+    Args:
+        template: The object that was passed as the template.
+
+    Raises:
+        TypeError: If `template` is not a `TableTemplate`.
+    """
+    if not isinstance(template, TableTemplate):
+        raise TypeError(
+            f"The template must be a TableTemplate, not a {type(template).__name__}. "
+            "To use a template file or a template name, load it with "
+            "TableTemplate.load(get_template_path(...)). The table is the first "
+            "argument and the template the second."
+        )
 
 
 class IndentDumper(yaml.SafeDumper):
