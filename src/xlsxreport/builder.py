@@ -384,25 +384,18 @@ class ReportBuilder:
         )
         return table_template
 
-    def add_toc(
-        self, tab_name: str = "TOC", tab_description: str = "Table of contents"
-    ) -> None:
+    def add_toc(self, tab_name: str = "TOC") -> None:
         """Add a table of contents (TOC) tab to the Excel report.
 
         Args:
             tab_name: The name of the Excel tab, must be unique and follow Excel tab
                 naming rules, default "TOC".
-            tab_description: Ignored by the default table of contents because the TOC
-                tab is not listed in itself. Kept for backward compatibility. Default
-                "Table of contents".
 
         Raises:
             ValueError: If `tab_name` is invalid or already used.
             ValueError: If the report has already been built.
         """
-        self.add_toc_writer(
-            TocWriter(), tab_name, tab_description=tab_description, add_to_toc=False
-        )
+        self.add_toc_writer(TocWriter(), tab_name, add_to_toc=False)
 
     def add_tab_writer(
         self,
