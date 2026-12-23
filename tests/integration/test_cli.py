@@ -197,6 +197,25 @@ class TestCompileCommand:
         assert result.exit_code == 0, result.stderr
         assert read_report(tmp_path / "table.report.xlsx") == (["Report"], 2)
 
+    def test_identifiers_are_written_unchanged(self, run_cli, tmp_path):
+        table = tmp_path / "table.tsv"
+        table.write_text("ID\tClone\tCount\n007\t2310009E13\t7\nNA\t1E5\t8\n", encoding="utf-8")
+        template = tmp_path / "template.yaml"
+        template.write_text("sections: {all: {columns: [ID, Clone, Count]}}\n", encoding="utf-8")
+        result = run_cli("compile", table, template)
+        assert result.exit_code == 0, result.stderr
+        report = pd.read_excel(tmp_path / "table.report.xlsx", header=None, dtype=object, keep_default_na=False)
+        assert report.to_numpy().tolist()[-2:] == [["007", "2310009E13", 7], ["", "1E5", 8]]
+
+    @pytest.mark.parametrize("value", ["", "NA"])
+    def test_log2_accepts_a_column_without_values(self, run_cli, tmp_path, value):
+        table = tmp_path / "table.tsv"
+        table.write_text(f"ID\tIntensity\nA\t{value}\nB\t{value}\n", encoding="utf-8")
+        template = tmp_path / "template.yaml"
+        template.write_text("sections: {values: {tag: Intensity, log2: true}}\n", encoding="utf-8")
+        result = run_cli("compile", table, template)
+        assert result.exit_code == 0, result.stderr
+
     @pytest.mark.filterwarnings("default::UserWarning")
     def test_warnings_are_printed_to_stderr_without_source_lines(self, run_cli, tmp_path):
         (tmp_path / "table.csv").write_text("ID\n1\n", encoding="utf-8")
@@ -532,6 +551,36 @@ class TestInspectCommand:
         columns = json.loads(result.stdout)["columns"]
         assert [column["name"] for column in columns] == ["a", "b"]
         assert columns[1]["dtype"] == "int64"
+
+    @pytest.mark.parametrize(
+        "values, dtype",
+        [
+            (["007", "8"], "text"),
+            (["007", "NA"], "text"),
+            (["0", "0.5"], "float64"),
+            (["1234567890123456", "1"], "text"),
+            (["12345678901234567890", "1"], "text"),
+            (["1234567890123456789012345", "NA"], "text"),
+            (["123456789012345", "1"], "int64"),
+            (["0.12345678901234567", "1"], "float64"),
+            (["1E5", "2310009E13"], "text"),
+            (["1e5", "2"], "text"),
+            (["1E-05", "1", "0.05"], "float64"),
+            (["1.2E+08", "3E+08"], "float64"),
+            (["5E8", "5.1E8"], "float64"),
+            (["5E8", "3E+08"], "float64"),
+            (["NA", ""], "float64"),
+        ],
+    )
+    @pytest.mark.parametrize("sep", ["\t", ", "])
+    def test_only_columns_with_identifiers_stay_text(self, run_cli, tmp_path, values, dtype, sep):
+        table = tmp_path / "ids.tsv"
+        table.write_text("".join(f"{value}{sep}x\n" for value in ["ID", *values]), encoding="utf-8")
+        result = run_cli("inspect", table, "--json", "--sep", sep)
+        assert result.exit_code == 0, result.stderr
+        text_dtype = str(pd.read_csv(io.StringIO("a\nx\n"))["a"].dtype)
+        column = json.loads(result.stdout)["columns"][0]
+        assert column["dtype"] == (text_dtype if dtype == "text" else dtype)
 
     @pytest.mark.parametrize("name", ["missing.tsv", "."])
     def test_missing_table_or_directory_exits_with_2(self, run_cli, tmp_path, name):

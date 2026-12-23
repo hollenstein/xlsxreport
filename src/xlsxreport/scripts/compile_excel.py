@@ -53,6 +53,11 @@ and finally the default templates bundled with the package.
     If no section of the template matches a column of the table, no report is \
 written.
 
+    Columns with identifiers such as 007, 2310009E13 or whole numbers with more \
+than 15 digits are read as text. Values such as NA, None, null and empty fields are \
+read as missing values, also in text columns, and are empty cells in \
+the report.
+
     Args:
         infile: Path to the input tabular file.
         template: Path or filename of the formatting template file.

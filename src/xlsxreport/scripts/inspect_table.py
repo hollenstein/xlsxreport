@@ -39,6 +39,10 @@ def inspect_command(
 
     The values of the table are never shown.
 
+    Columns with identifiers such as 007, 2310009E13 or whole numbers with more \
+than 15 digits are read as text. Values such as NA, None, null and empty fields are \
+read as missing values, also in text columns.
+
     With --json, the output is an object with the key "columns", a list with one \
 object per column in the order of the table:
 

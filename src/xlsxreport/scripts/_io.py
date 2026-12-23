@@ -5,11 +5,19 @@ from __future__ import annotations
 import pathlib
 import re
 import warnings
+from typing import Any
 
 import pandas as pd
 from cyclopts import CycloptsError
 
 from xlsxreport.scripts._app import CommandError, format_path
+
+# A leading zero, or more digits than the 15 that Excel keeps in a number.
+_WHOLE_NUMBER_IDENTIFIER = re.compile(
+    r"^[ \t]*[+-]?(?:0\d+|\d{16,})[ \t]*$", re.MULTILINE
+)
+_EXPONENT_IDENTIFIER = re.compile(r"^[ \t]*\d+[Ee]\d+[ \t]*$", re.MULTILINE)
+_DECIMAL_POINT_OR_SIGNED_EXPONENT = re.compile(r"\.|[Ee][+-]")
 
 
 def read_table(
@@ -20,6 +28,14 @@ def read_table(
     Rows with more fields than the header are an error, except for a single separator
     at the end of the rows. With `nrows=0`, the rows are not checked.
 
+    A column of numbers stays text if a conversion could change its identifiers. This
+    is the case if at least one value is:
+
+    - a whole number with a leading zero, for example `007`
+    - a whole number with more than 15 digits, which Excel cannot store exactly
+    - digits, `E` or `e`, and digits, for example `2310009E13`, unless a value
+      of the column has a decimal point or a signed exponent, as in `5.1E8` or `1E-05`
+
     Args:
         path: Path to the table file.
         sep: Delimiter of the file. If None (default), uses `','` for a file that ends
@@ -28,7 +44,9 @@ def read_table(
             (default), reads all rows.
 
     Returns:
-        The table with the columns and data types that pandas infers.
+        The table with the data types that pandas infers, except for the columns that
+        stay text. Values that pandas reads as missing by default, such as `NA`, are
+        missing values in every column.
 
     Raises:
         CycloptsError: If `sep` cannot be used as a separator.
@@ -41,20 +59,17 @@ def read_table(
 
     try:
         with warnings.catch_warnings():
-            warnings.simplefilter("ignore", category=pd.errors.DtypeWarning)
-            warnings.filterwarnings(
-                "ignore", "Falling back to the 'python'", pd.errors.ParserWarning
-            )
             warnings.filterwarnings(
                 "error", "Length of header or names", pd.errors.ParserWarning
             )
             # Without `index_col=False`, pandas moves the first columns into the index
             # when the rows have more fields than the header.
-            table = pd.read_csv(path, sep=sep, nrows=nrows, index_col=False)
+            table = _read_csv(path, sep, nrows=nrows, index_col=False)
             if nrows != 0:
                 # The default parser drops an extra last field without a warning when
                 # it is "NA" in every row; the Python parser drops only empty fields.
                 pd.read_csv(path, sep=sep, nrows=1, index_col=False, engine="python")
+            _restore_identifiers(table, path, sep, nrows)
             return table
     except pd.errors.EmptyDataError as error:
         raise CommandError(
@@ -87,6 +102,46 @@ def read_table(
         raise CommandError(
             f"The table {format_path(path)} could not be read: {error}"
         ) from error
+
+
+def _read_csv(path: pathlib.Path, sep: str, **options: Any) -> pd.DataFrame:
+    """Read a table so that each column gets one data type for all its rows."""
+    # Only the Python parser supports regular expressions and non-ASCII separators.
+    if len(sep.encode()) > 1 and sep != r"\s+":
+        return pd.read_csv(path, sep=sep, engine="python", **options)
+    # By default, the C parser infers the data types separately for each part of a large
+    # file, so that a column can hold both the number 7 and the text "007".
+    return pd.read_csv(path, sep=sep, engine="c", low_memory=False, **options)
+
+
+def _restore_identifiers(
+    table: pd.DataFrame, path: pathlib.Path, sep: str, nrows: int | None
+) -> None:
+    """Replace columns of numbers that hold identifiers with their text, in place."""
+    positions = [
+        position
+        for position in range(table.shape[1])
+        if pd.api.types.infer_dtype(table.iloc[:, position]) not in ("string", "empty")
+    ]
+    if not positions:
+        return
+    text = _read_csv(
+        path, sep, nrows=nrows, index_col=False, usecols=positions, dtype=str
+    )
+    for position, (_, column) in zip(positions, text.items(), strict=True):
+        if _has_identifiers(column):
+            table.isetitem(position, column.array)
+
+
+def _has_identifiers(column: pd.Series) -> bool:
+    """Return True if a column of numbers, given as text, must stay text."""
+    values = "\n".join(column.dropna())
+    if _WHOLE_NUMBER_IDENTIFIER.search(values):
+        return True
+    return (
+        _DECIMAL_POINT_OR_SIGNED_EXPONENT.search(values) is None
+        and _EXPONENT_IDENTIFIER.search(values) is not None
+    )
 
 
 def _check_sep(sep: str) -> None:

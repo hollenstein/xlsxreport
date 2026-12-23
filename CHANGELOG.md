@@ -66,6 +66,7 @@
 - On Windows, wildcards (`*`), `~` and `%VAR%` in CLI arguments are no longer expanded by the program.
 
 ### Fixes
+- `xlsxreport compile` and `xlsxreport inspect` keep a column of numbers as text if it has identifiers that a conversion would change: whole numbers with a leading zero (`007`), whole numbers with more than 15 digits, and digits, `E` or `e`, and digits (`2310009E13`) unless a value in the column has a decimal point or a signed exponent. Before, `007` was silently written as `7`, `1E5` as `100000`, and long numbers lost their last digits. In a large file, a column with numbers and text is now text in all rows. Before, some of its values could be written as numbers. `log2: true` fails for a column that is now text.
 - `xlsxreport compile` writes the report, and all commands keep their exit code, when the program that reads their output closes the pipe early, for example `xlsxreport compile ... | head -1`. Before, `compile` stopped with a traceback and wrote no report.
 - `xlsxreport compile` exits with 1 when the rows of the table have more fields than the header, for example because of decimal commas in a `.csv` file or row names without a column name. Before, the values were silently written under the wrong headers and the first columns were lost. A single separator at the end of the rows is still accepted, and no longer shifts the values. `xlsxreport inspect` checks this too.
 - `xlsxreport validate` exits with 1 and prints an error when the template file is not a text file with UTF-8 encoding, instead of showing a traceback.
