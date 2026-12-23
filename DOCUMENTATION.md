@@ -117,7 +117,7 @@ If True, the matched regular expression pattern of the `tag` is removed from the
   - Is optional
 
 - `log2`<br>
-Use this parameter to apply a log2 transformation to the values of all selected columns in the `tag template section`. The global setting parameters `log2_tag` and `evaluate_log2_transformation` affect the behavior of the `tag template section` when the `log2` parameter is used. Refer to the description of the [table template settings](#the-settings-area-of-the-table-template) for more information.
+Use this parameter to apply a log2 transformation to the values of all selected columns in the `tag template section`. The values are always transformed, so set `log2` to `False` for values that are already log2-transformed and write the label into the `supheader`, for example `Intensity [log2]`. The global setting parameter `log2_tag` adds a label to the headers when the `log2` parameter is used. Refer to the description of the [table template settings](#the-settings-area-of-the-table-template) for more information.
   - Type: `bool`
   - Default: `False`
   - Is optional
@@ -168,7 +168,7 @@ If True, the matched regular expression pattern of the `tag` is removed from the
   - Is optional
 
 - `log2`<br>
-Use this parameter to apply a log2 transformation to the values of all selected columns in the `tag template section`. The global setting parameters `log2_tag` and `evaluate_log2_transformation` affect the behavior of the `tag template section` when the `log2` parameter is used. Refer to the description of the [table template settings](#the-settings-area-of-the-table-template) for more information.
+Use this parameter to apply a log2 transformation to the values of all selected columns in the `tag template section`. The values are always transformed, so set `log2` to `False` for values that are already log2-transformed and write the label into the `supheader`, for example `Intensity [log2]`. The global setting parameter `log2_tag` adds a label to the headers when the `log2` parameter is used. Refer to the description of the [table template settings](#the-settings-area-of-the-table-template) for more information.
   - Type: `bool`
   - Default: `False`
   - Is optional
@@ -406,7 +406,7 @@ Defines the default column widths in pixels. This parameter is overwritten by th
   - Default: `64`
 
 - `log2_tag`<br>
-If specified, this tag is added as a suffix to the column headers of a `tag template section` or a `label tag template section` to indicate that a log2 transformation has been applied. The `log2_tag` is only added if the section parameter `log2` is set to `True`. If the section parameter `remove_tag` is set to True, the `log2_tag` is added to the section supheader instead of the column headers.
+If specified, this tag is added as a suffix to the column headers of a `tag template section` or a `label tag template section` to indicate that a log2 transformation has been applied. It is added after a space, so the tag itself needs none. The `log2_tag` is only added if the section parameter `log2` is set to `True`. If the section parameter `remove_tag` is set to True, the `log2_tag` is added to the section supheader instead of the column headers.
   - Type: `str`
   - Default ""
 
@@ -417,11 +417,6 @@ If True, all remaining columns that are not present in any section are added to 
 
 - `write_supheader`<br>
 If True, a supheader row is added above the header row.
-  - Type: `bool`
-  - Default: `False`
-
-- `evaluate_log2_transformation`<br>
-**Use this setting with caution!** If True, column values are evaluated if they appear to be already log transformed before a log2 transformation is applied. Assumes that values are log transformed if all values in a column are smaller or equal to 64. Intensities values (and intensity peak areas) reported by tandem mass spectrometry typically range from 10^1 to 10^12. To reach log2 transformed values greater than 64, intensities would need to be higher than 10^19, which seems to be very unlikely to be ever encountered.
   - Type: `bool`
   - Default: `False`
 

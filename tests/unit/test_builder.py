@@ -160,9 +160,7 @@ class TestReportBuilderTableValues:
         self, tmp_path, log2, expected
     ):
         filepath = tmp_path / "report.xlsx"
-        template = TableTemplate(
-            sections={"Values": {"tag": "^Value", "log2": log2}}, settings={"evaluate_log2_transformation": False}
-        )
+        template = TableTemplate(sections={"Values": {"tag": "^Value", "log2": log2}})
         with ReportBuilder(str(filepath)) as builder:
             builder.add_report_table(pd.DataFrame({"Value": [np.inf, -np.inf, 4.0]}), template, "Tab 1")
         cells = [row[0] for row in openpyxl.load_workbook(filepath)["Tab 1"].iter_rows(min_row=2)]

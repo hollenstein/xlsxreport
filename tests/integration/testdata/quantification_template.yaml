@@ -71,10 +71,10 @@ sections:
     format: "float",
     conditional_format: "intensity",
     header_format: {"rotation": 90},
-    supheader: "Intensity",
+    supheader: "Intensity [log2]",
     supheader_format: {"fg_color": "#eeeeee"},
     remove_tag: True,
-    log2: True,
+    log2: False,
     border: True,
   }
   spectral_count: {
@@ -151,7 +151,6 @@ settings:
   log2_tag: "[log2]"
   append_remaining_columns: True
   write_supheader: True
-  evaluate_log2_transformation: True
   remove_duplicate_columns: True
   add_autofilter: True
   freeze_cols: 3

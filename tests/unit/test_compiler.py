@@ -175,31 +175,13 @@ class TestEvalData:
 class TestEvalDataWithLog2Transformation:
     def test_log2_transformation_applied_when_specified(self):
         table = pd.DataFrame({"Column 1": [1, 2, 3], "Column 2": ["A", "B", "C"]})
-        evaluated_data = compiler.eval_data_with_log2_transformation(
-            table, ["Column 1"], {"log2": True}, evaluate_log_state=False
-        )
+        evaluated_data = compiler.eval_data_with_log2_transformation(table, ["Column 1"], {"log2": True})
         assert evaluated_data["Column 1"].tolist() == np.log2(table["Column 1"]).tolist()  # fmt: skip
 
     def test_log2_transformation_replaces_values_smaller_or_equal_to_zero_with_nan(self):  # fmt: skip
         table = pd.DataFrame({"Column 1": [-1, 0, 1], "Column 2": ["A", "B", "C"]})
-        evaluated_data = compiler.eval_data_with_log2_transformation(
-            table, ["Column 1"], {"log2": True}, evaluate_log_state=False
-        )
+        evaluated_data = compiler.eval_data_with_log2_transformation(table, ["Column 1"], {"log2": True})
         assert evaluated_data["Column 1"].tolist() == ["", "", 0]
-
-    def test_log_space_evaluation_prevents_log2_transformation_of_small_values(self):  # fmt: skip
-        table = pd.DataFrame({"Column 1": [1, 2, 3], "Column 2": ["A", "B", "C"]})
-        evaluated_data = compiler.eval_data_with_log2_transformation(
-            table, ["Column 1"], {"log2": True}, evaluate_log_state=True
-        )
-        assert evaluated_data["Column 1"].tolist() == [1, 2, 3]
-
-    def test_log_space_evaluation_does_not_prevent_log2_transformation_of_large_values(self):  # fmt: skip
-        table = pd.DataFrame({"Column 1": [1, 2, 65], "Column 2": ["A", "B", "C"]})
-        evaluated_data = compiler.eval_data_with_log2_transformation(
-            table, ["Column 1"], {"log2": True}, evaluate_log_state=True
-        )
-        assert evaluated_data["Column 1"].tolist() == np.log2(table["Column 1"]).tolist()  # fmt:skip
 
 
 def test_eval_standard_section_columns_selects_correct_columns():
@@ -1050,7 +1032,7 @@ class TestMatchColumns:
         ],
     )
     def test_matches_columns_of_each_section_kind(self, section, columns, expected_matched, expected_unmatched):
-        settings = {"log2_tag": "[log2]", "evaluate_log2_transformation": False}
+        settings = {"log2_tag": "[log2]"}
         template = TableTemplate(sections={"S": section}, settings=settings)
         # The columns of a table without rows have the data type object.
         match = compiler.match_columns(pd.DataFrame(columns=columns), template).sections[0]
@@ -1107,7 +1089,7 @@ class TestMatchColumns:
         ],
     )
     def test_supheader_is_the_written_one(self, section, expected, write_supheader):
-        settings = {"write_supheader": write_supheader, "log2_tag": "[log2]", "evaluate_log2_transformation": False}
+        settings = {"write_supheader": write_supheader, "log2_tag": "[log2]"}
         template = TableTemplate(sections={"S": section}, settings=settings)
         match = compiler.match_columns(pd.DataFrame(columns=["P a vs b", "P a vs c"]), template)
         supheaders = [column.supheader for column in match.sections[0].matched]

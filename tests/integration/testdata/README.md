@@ -8,7 +8,7 @@ All data here is synthetic. It contains no real measurements.
 
 Features of the table that the templates rely on:
 
-- Intensities in the `Expression` columns are far above 64, so the `log2` transformation is applied; the `Intensity` columns are below 64 and count as already transformed. One `Expression` value is 0, which becomes an empty cell after the transformation.
+- The `Expression` columns hold intensities that the template transforms with `log2: True`; the `Intensity` columns are already log2-transformed, so their section has `log2: False` and the label in its `supheader`. One `Expression` value is 0, which becomes an empty cell after the transformation.
 - Some values are missing.
 - `Spectral count Combined` is selected by two sections of the quantification template, so `remove_duplicate_columns` removes it from the second one.
 - `Events total`, `Sequence window`, `Probability` and `Comment` are selected by no section of the quantification template, so only `append_remaining_columns` adds them.

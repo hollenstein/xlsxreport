@@ -399,10 +399,7 @@ class TagSectionCompiler:
         """Compile a table section from a standard section template and a table."""
         selected_cols = eval_tag_section_columns(table.columns, section_template)
         data = eval_data_with_log2_transformation(
-            table,
-            selected_cols,
-            section_template,
-            self.settings["evaluate_log2_transformation"],
+            table, selected_cols, section_template
         )
         col_formats = eval_column_formats(
             selected_cols, section_template, self.formats, DEFAULT_FORMAT
@@ -457,10 +454,7 @@ class LabelTagSectionCompiler:
         """Compile a table section from a standard section template and a table."""
         selected_cols = eval_label_tag_section_columns(table.columns, section_template)
         data = eval_data_with_log2_transformation(
-            table,
-            selected_cols,
-            section_template,
-            self.settings["evaluate_log2_transformation"],
+            table, selected_cols, section_template
         )
         col_formats = eval_column_formats(
             selected_cols, section_template, self.formats, DEFAULT_FORMAT
@@ -901,7 +895,6 @@ def eval_data_with_log2_transformation(
     table: pd.DataFrame,
     columns: Iterable[str],
     section_template: Mapping,
-    evaluate_log_state: bool,
 ) -> pd.DataFrame:
     """Selects columns from the table and applies a log2 transformation if specified.
 
@@ -910,19 +903,13 @@ def eval_data_with_log2_transformation(
         columns: The columns to select from the table.
         section_template: A dictionary containing the key "log2" (bool), which
             determines whether to apply a log2 transformation.
-        evaluate_log_state: If True, the log2 transformation is only applied if the
-            intensities are not already in log space.
 
     Returns:
         A copy of the table with only the selected columns and NaN vaues replaced,
         optionally values are log2 transformed.
     """
     data = table[columns].copy()
-    apply_log_transform = section_template.get("log2", False)
-    if apply_log_transform and evaluate_log_state and _intensities_in_logspace(data):
-        apply_log_transform = False
-
-    if apply_log_transform:
+    if section_template.get("log2", False):
         if not data.select_dtypes(exclude="number").columns.empty:
             raise ValueError("Cannot log2 transform non-numeric columns.")
         data = data.mask(data <= 0, np.nan)
@@ -1628,28 +1615,6 @@ def _warn_unclear_headers(compiled_sections: Iterable[CompiledSection]) -> None:
                 TemplateWarning,
                 stacklevel=3,
             )
-
-
-def _intensities_in_logspace(data: pd.DataFrame | np.ndarray | Iterable) -> np.bool_:
-    """Evaluates whether intensities are likely to be log transformed.
-
-    Assumes that intensities are log transformed if all values are smaller or
-    equal to 64. Intensities values (and intensity peak areas) reported by
-    tandem mass spectrometery typically range from 10^3 to 10^12. To reach log2
-    transformed values greather than 64, intensities would need to be higher
-    than 10^19, which seems to be very unlikely to be ever encountered.
-
-    Args:
-        data: Dataset that contains only intensity values, can be any iterable,
-            a numpy.array or a pandas.DataFrame, multiple dimensions or columns
-            are allowed.
-
-    Returns:
-        True if intensity values in 'data' appear to be log transformed.
-    """
-    data = np.array(data, dtype=float)
-    mask = np.isfinite(data)
-    return np.all(data[mask].flatten() <= 64)
 
 
 _CATEGORY_COMPILER_MAP: dict[SectionCategory, type[SectionCompiler]] = {

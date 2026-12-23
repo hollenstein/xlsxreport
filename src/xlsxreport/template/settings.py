@@ -42,9 +42,13 @@ class TableTemplateSettings(UserDict):
         Raises:
             TemplateError: If the setting is unknown or the value is invalid. The
                 settings are then left unchanged.
+
+        Warns:
+            TemplateWarning: If the setting is deprecated. It is then not stored.
         """
         raise_template_issues(check_setting(key, item), f"The setting {key!r}")
-        self.data[key] = item
+        if key in self._schema:  # A deprecated setting only gives a warning.
+            self.data[key] = item
 
     def update(self, other: Any = (), /, **kwargs: Any) -> None:
         """Set several settings at once.
@@ -56,13 +60,18 @@ class TableTemplateSettings(UserDict):
         Raises:
             TemplateError: If any setting is unknown or any value is invalid. The
                 settings are then left unchanged.
+
+        Warns:
+            TemplateWarning: If a setting is deprecated. It is then not stored.
         """
         changes = dict(other, **kwargs)
         issues = [
             issue for key, item in changes.items() for issue in check_setting(key, item)
         ]
         raise_template_issues(issues, "The settings update")
-        self.data.update(changes)
+        self.data.update(
+            {key: item for key, item in changes.items() if key in self._schema}
+        )
 
     def __ior__(self, other):
         self.update(other)

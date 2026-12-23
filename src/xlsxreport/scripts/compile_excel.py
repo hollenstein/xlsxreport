@@ -87,8 +87,8 @@ its file extension replaced by '.report.xlsx' (or '.preview.xlsx' with --nrows).
 ending in '.csv', otherwise \\t.
         nrows: Compile a quick preview from only the first N rows. Without -o, \
 the preview is written next to `INFILE` with its file extension replaced by \
-'.preview.xlsx'. Colour scales and the check for already log-transformed values \
-use only those rows, and problems in later rows stay hidden.
+'.preview.xlsx'. Colour scales use only those rows, and problems in later rows \
+stay hidden.
         reveal: Open the compiled Excel report file in the default application.
         as_json: Print the result as JSON.
     """

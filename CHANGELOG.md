@@ -98,6 +98,7 @@
 - `xlsxreport compile --outpath` prints a deprecation notice and will be removed after 0.2.0. Use `-o/--outfile` instead, which now takes a path.
 
 ### Removed
+- Breaking: the setting `evaluate_log2_transformation`, which guessed from the values whether they were already log2-transformed. A template with the value `true` no longer loads and raises a `TemplateError`, because ignoring it could transform values twice. Remove the setting, and in sections whose values are already log2, set `log2: false` and write the label into the `supheader`, for example `Intensity [log2]`. The value `false` still loads, but has no effect and gives a deprecation `TemplateWarning`, so `xlsxreport validate --strict` exits with 1. `template.settings["evaluate_log2_transformation"]` raises a `KeyError`.
 - Breaking: the old validation API in `xlsxreport.validate` (`ErrorLevel`, `ValidationError`, `ValidationErrorType`, `MainSections` and the `validate_*` functions) and `xlsxreport.schemas.TEMPLATE_SCHEMA`. Use `xlsxreport.check_template` instead.
 - Breaking: `prepare_compiled_sections` and `SectionWriter` can no longer be imported from `xlsxreport`, because they are internal. Use `xlsxreport.write_report` or `xlsxreport.ReportBuilder` to write a report.
 

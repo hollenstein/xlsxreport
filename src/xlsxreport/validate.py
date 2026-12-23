@@ -36,6 +36,7 @@ from xlsxwriter.format import Format  # type: ignore
 from xlsxreport.exceptions import TemplateError, TemplateWarning
 from xlsxreport.schemas import (
     CONDITIONAL_FORMAT_SCALE_TYPES,
+    DEPRECATED_SETTINGS,
     FORMAT_PROPERTIES,
     FORMAT_PROPERTY_ALIASES,
     MAIN_SECTIONS,
@@ -347,7 +348,7 @@ def check_setting(name: Any, value: Any) -> list[TemplateIssue]:
     Returns:
         A list of `TemplateIssue`s, empty if the setting is valid.
     """
-    if isinstance(name, str) and name not in SETTINGS_SCHEMA:
+    if isinstance(name, str) and name not in {*SETTINGS_SCHEMA, *DEPRECATED_SETTINGS}:
         return [
             TemplateIssue(
                 IssueLevel.ERROR,
@@ -585,6 +586,8 @@ def _check_settings(settings: Mapping) -> list[TemplateIssue]:
                     f"Setting names must be text, but {name!r} is not.",
                 )
             )
+        elif name in DEPRECATED_SETTINGS:
+            issues.append(_deprecated_setting_issue(name, value))
         elif name not in SETTINGS_SCHEMA:
             issues.append(
                 TemplateIssue(
@@ -601,6 +604,31 @@ def _check_settings(settings: Mapping) -> list[TemplateIssue]:
     if not validator.validate(known_settings, SETTINGS_SCHEMA):
         issues.extend(_cerberus_issues(validator, ("settings",), "setting"))
     return issues
+
+
+def _deprecated_setting_issue(name: str, value: Any) -> TemplateIssue:
+    """Return a warning if the setting is off, otherwise an error.
+
+    The rule and the messages are specific to `evaluate_log2_transformation`, the only
+    deprecated setting. Ignoring it when it is on would transform values that are
+    already log2 a second time.
+    """
+    if value is False:
+        return TemplateIssue(
+            IssueLevel.WARNING,
+            ("settings", name),
+            f"The setting {name!r} is deprecated and has no effect. Remove it from "
+            "the template.",
+        )
+    return TemplateIssue(
+        IssueLevel.ERROR,
+        ("settings", name),
+        f"The setting {name!r} is no longer supported, because it guessed from the "
+        "values whether they are already log2-transformed. Remove it from the "
+        "template and check each section with 'log2: true': if its values are "
+        "already log2, set 'log2: false' and write the log2 label into its "
+        "'supheader', for example 'Intensity [log2]'. Otherwise, keep 'log2: true'.",
+    )
 
 
 def _check_mapping_entries(

@@ -113,6 +113,11 @@ class TestCheckTemplate:
                 "must be of integer type",
             ),
             ({"settings": {1: True}}, ("settings", 1), "Setting names must be text"),
+            (
+                {"settings": {"evaluate_log2_transformation": True}},
+                ("settings", "evaluate_log2_transformation"),
+                "set 'log2: false'",
+            ),
             ({"formats": {"bold": "yes"}}, ("formats", "bold"), "must be a mapping"),
             ({"formats": {1: {"bold": True}}}, ("formats", 1), "Format names must be text"),
             (
@@ -258,6 +263,11 @@ class TestCheckTemplate:
                 {"settings": {"freeze_colz": 1}},
                 ("settings", "freeze_colz"),
                 "Unknown setting",
+            ),
+            (
+                {"settings": {"evaluate_log2_transformation": False}},
+                ("settings", "evaluate_log2_transformation"),
+                "deprecated and has no effect",
             ),
             ({"groups": {}}, ("groups",), "used 'groups' for 'sections'"),
             ({"args": {}}, ("args",), "used 'args' for 'settings'"),

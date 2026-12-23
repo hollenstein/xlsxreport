@@ -5,6 +5,8 @@ This module is the single source of truth for the template parameters:
 - `MAIN_SECTIONS`: The top-level keys of a template.
 - `SETTINGS_SCHEMA`: Defines the allowed parameters in the settings section, including
   parameter types and their default values. `DEFAULT_SETTINGS` holds the defaults.
+  `DEPRECATED_SETTINGS` names settings that no longer have an effect. They are not part
+  of the schema, and a template with the value false still loads with a warning.
 - `SectionCategory` and `SECTION_CATEGORY_SCHEMAS`: Define the kinds of entries within
   the "sections" main section and the parameters each kind allows.
   `identify_section_category` finds the kind of an entry from its selecting parameters.
@@ -633,8 +635,8 @@ SETTINGS_SCHEMA: dict[str, dict[str, Any]] = {
         "meta": {
             "description": (
                 "Text added to the end of the headers and the supheader of sections "
-                "with 'log2: true'. If the section also has 'remove_tag: true', it is "
-                "added only to the supheader."
+                "with 'log2: true', after a space. If the section also has "
+                "'remove_tag: true', it is added only to the supheader."
             )
         },
     },
@@ -655,17 +657,6 @@ SETTINGS_SCHEMA: dict[str, dict[str, Any]] = {
             "description": (
                 "If true, a row with the supheaders of the sections is written above "
                 "the header row."
-            )
-        },
-    },
-    "evaluate_log2_transformation": {
-        "type": "boolean",
-        "default": False,
-        "meta": {
-            "description": (
-                "If true, 'log2' does not transform a section whose values are all 64 "
-                "or smaller, because they are assumed to be log-transformed already. "
-                "Use with caution."
             )
         },
     },
@@ -702,6 +693,8 @@ SETTINGS_SCHEMA: dict[str, dict[str, Any]] = {
 DEFAULT_SETTINGS: dict[str, Any] = {
     name: rules["default"] for name, rules in SETTINGS_SCHEMA.items()
 }
+
+DEPRECATED_SETTINGS: tuple[str, ...] = ("evaluate_log2_transformation",)
 
 
 OPTIONAL_SECTION_PARAMS: dict[str, dict] = {

@@ -312,6 +312,7 @@ class TestTableTemplateSettings:
             ("column_width", "wide", "column_width"),
             ("column_width", -1, "column_width"),
             (1, 45, "text"),
+            ("evaluate_log2_transformation", True, "no longer supported"),
         ],
     )
     @pytest.mark.parametrize("use_update_operator", [False, True])
@@ -333,6 +334,15 @@ class TestTableTemplateSettings:
                 settings |= changes
             else:
                 settings.update(changes)
+        assert settings.to_dict() == {"column_width": 45}
+
+    @pytest.mark.parametrize("use_update_operator", [False, True])
+    def test_deprecated_setting_warns_and_is_not_stored(self, settings, use_update_operator):
+        with pytest.warns(TemplateWarning, match="deprecated"):
+            if use_update_operator:
+                settings |= {"evaluate_log2_transformation": False}
+            else:
+                settings["evaluate_log2_transformation"] = False
         assert settings.to_dict() == {"column_width": 45}
 
     def test_update_accepts_pairs_and_keyword_arguments(self, settings):
