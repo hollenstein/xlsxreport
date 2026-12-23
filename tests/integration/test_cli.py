@@ -189,14 +189,15 @@ class TestCompileCommand:
         assert all(message in result.stderr for message in messages)
         assert not (tmp_path / "table.report.xlsx").exists()
 
-    @pytest.mark.filterwarnings("default::UserWarning")
     def test_template_without_sections_can_append_all_columns(self, run_cli, tmp_path):
         (tmp_path / "table.csv").write_text("ID,Value\n1,2\n", encoding="utf-8")
         template = tmp_path / "template.yaml"
         template.write_text("sections: {}\nsettings: {append_remaining_columns: true}\n", encoding="utf-8")
         result = run_cli("compile", tmp_path / "table.csv", template)
-        assert result.exit_code == 0, result.stderr
+        assert (result.exit_code, result.stderr) == (0, "")
         assert read_report(tmp_path / "table.report.xlsx") == (["Report"], 2)
+        result = run_cli("validate", template, "--table", tmp_path / "table.csv", "--strict")
+        assert result.exit_code == 0, result.stdout
 
     def test_identifiers_are_written_unchanged(self, run_cli, tmp_path):
         table = tmp_path / "table.tsv"

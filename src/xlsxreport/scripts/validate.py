@@ -48,13 +48,14 @@ and finally the default templates bundled with the package.
     With --table, also shows which columns of the table each section of the \
 template writes, and with which header. Template columns that the table does not \
 have and sections without columns are shown, but they are neither an error nor a \
-warning. A template that matches no column at all gives a warning. If the template \
-has errors, the table is not read. A long list of table columns that no section \
-writes is shortened, use --json to get all of them.
+warning. A template that matches no column at all gives a warning, except a \
+template without sections that has the setting 'append_remaining_columns: true'. If \
+the template has errors, the table is not read. A long list of table columns that \
+no section writes is shortened, use --json to get all of them.
 
     Exits with 1 if the template has errors, or with --strict also if there are \
 warnings. Use --strict in scripts: a template that matches no column of the table \
-is only a warning here, but 'xlsxreport compile' usually writes no report for it.
+is only a warning here, but 'xlsxreport compile' writes no report for it.
 
     With --json, the output is an object with two keys:
 

@@ -10,7 +10,13 @@ import pandas as pd
 import xlsxwriter  # type: ignore
 import xlsxwriter.worksheet  # type: ignore
 
-from xlsxreport.compiler import prepare_compiled_sections
+from xlsxreport.compiler import (
+    TableMatch,
+    explain_empty_report,
+    match_columns,
+    prepare_compiled_sections,
+)
+from xlsxreport.exceptions import TemplateError
 from xlsxreport.template import TableTemplate
 from xlsxreport.template.template import require_table_template
 from xlsxreport.writer import SectionWriter
@@ -21,8 +27,12 @@ def write_report(
     template: TableTemplate,
     path: str | os.PathLike[str],
     tab_name: str = "Report",
-) -> None:
+) -> TableMatch:
     """Write a formatted single-tab Excel report without a table of contents.
+
+    Columns of the template that the table does not have are skipped without a warning.
+    Print the returned match to see them, or call `match_columns` to see them without
+    writing a report.
 
     The report file is written only if the whole report could be created; after an
     error, no file is written.
@@ -35,16 +45,32 @@ def write_report(
         path: Output path of the Excel report file.
         tab_name: Name of the Excel tab, default "Report".
 
+    Returns:
+        The same match as from `match_columns(table, template)`: the columns that each
+        template section writes, the template columns that are missing, and the table
+        columns that no section writes.
+
     Raises:
         TemplateError: If the template is invalid.
+        TemplateError: If no section of the template matches a column of the table. A
+            template without sections is accepted if its setting
+            `append_remaining_columns` is True.
         TypeError: If `template` is not a `TableTemplate`, or if the table contains
             unsupported values, non-string column names, or timezone-aware datetimes.
-        ValueError: If `tab_name` is invalid or the table contains content Excel
-            cannot hold.
+        ValueError: If `tab_name` is invalid, a section selects the same column name
+            more than once, or the table contains content Excel cannot hold.
     """
-    require_table_template(template)
+    table_match = match_columns(table, template)
+    empty_report_reason = explain_empty_report(
+        len(table_match.sections),
+        any(section.matched for section in table_match.sections),
+        table_match.unused_columns_appended,
+    )
+    if empty_report_reason:
+        raise TemplateError(f"No report was written. {empty_report_reason}")
     with ReportBuilder(path) as builder:
         builder.add_report_table(table, template, tab_name)
+    return table_match
 
 
 class AbstractTabInfo(Protocol):

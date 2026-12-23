@@ -9,7 +9,7 @@ import xlsxwriter.exceptions  # type: ignore
 from cyclopts import Parameter, validators
 from cyclopts.types import ExistingFile
 
-from xlsxreport import TableTemplate, match_columns, write_report
+from xlsxreport import TableTemplate, write_report
 from xlsxreport.compiler import TableMatch, format_empty_sections
 from xlsxreport.exceptions import TemplateError
 from xlsxreport.scripts._app import (
@@ -54,7 +54,8 @@ filepath. If no file is found, the xlsxreport appdata directory is searched, \
 and finally the default templates bundled with the package.
 
     If no section of the template matches a column of the table, no report is \
-written.
+written. A template without sections is only accepted with the setting \
+'append_remaining_columns: true'.
 
     Columns with identifiers such as 007, 2310009E13 or whole numbers with more \
 than 15 digits are read as text. Values such as NA, None, null and empty fields are \
@@ -115,9 +116,9 @@ use only those rows, and problems in later rows stay hidden.
     table = read_table(infile, sep, nrows=nrows)
 
     try:
-        table_match = match_columns(table, table_template)
-        _check_has_content(table_match, table_template, infile, template_path)
-        write_report(table, table_template, report_path, tab_name="Report")
+        table_match = write_report(
+            table, table_template, report_path, tab_name="Report"
+        )
     except xlsxwriter.exceptions.FileCreateError as error:
         cause = error.args[0] if error.args else error
         reason = getattr(cause, "strerror", None) or str(cause)
@@ -135,6 +136,18 @@ use only those rows, and problems in later rows stay hidden.
         raise CommandError(
             f"Could not write the report file {format_path(report_path)}: {error}"
         ) from error
+    except TemplateError as error:
+        message = (
+            f"The template {format_path(template_path)} cannot be used with the table "
+            f"{format_path(infile)}. {error}"
+        )
+        if table_template.sections:
+            message += (
+                " Use --sep if the file has another separator, or run 'xlsxreport "
+                "validate TEMPLATE --table TABLE' to compare the template with the "
+                "table."
+            )
+        raise CommandError(message) from error
     except (ValueError, TypeError) as error:
         raise CommandError(
             f"The report could not be created from {format_path(infile)} with the "
@@ -168,32 +181,6 @@ def _get_report_output_path(
         return outfile
     suffix = ".preview.xlsx" if preview else ".report.xlsx"
     return str(infile.with_suffix(suffix))
-
-
-def _check_has_content(
-    table_match: TableMatch,
-    table_template: TableTemplate,
-    infile: pathlib.Path,
-    template_path: str,
-) -> None:
-    """Raise a `CommandError` if the template selects no columns for the report.
-
-    A template without sections is accepted if it appends the remaining columns.
-    """
-    if any(section.matched for section in table_match.sections):
-        return
-    if table_match.sections:
-        raise CommandError(
-            f"No section of the template {format_path(template_path)} matches a column "
-            f"of the table {format_path(infile)}, so no report was written. Use --sep "
-            "if the file has another separator, or run 'xlsxreport validate TEMPLATE "
-            "--table TABLE' to compare the template with the table."
-        )
-    if not table_template.settings["append_remaining_columns"]:
-        raise CommandError(
-            f"The template {format_path(template_path)} has no sections, so no report "
-            "was written. Add at least one section to the template."
-        )
 
 
 def _format_summary(table_match: TableMatch) -> str:

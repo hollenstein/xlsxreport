@@ -898,6 +898,13 @@ class TestPrepareCompiledSections:
         assert len(record) == 1
         assert len(compiled) == (1 if append_remaining else 0)
 
+    def test_template_without_sections_that_appends_all_columns_does_not_warn(self):
+        template = TableTemplate(settings={"append_remaining_columns": True})
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            compiled = compiler.prepare_compiled_sections(template, pd.DataFrame({"Other": [1]}))
+        assert len(compiled) == 1
+
     def test_non_string_column_names_raise_type_error_naming_them(self):
         template = TableTemplate(sections={"All": {"tag": "^."}})
         table = pd.DataFrame({"A": [1], 1: [2], 2.5: [3]})

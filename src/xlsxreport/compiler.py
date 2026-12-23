@@ -573,11 +573,11 @@ def prepare_compiled_sections(
     remaining column.
 
     Emits a `TemplateWarning` for each undefined format or conditional format name
-    referenced by a template section, if no template section matches any column in
-    the table, and if a compiled section has an empty header or the same header for
-    several of its columns, for example after `remove_tag`. Emits a `UserWarning` if
-    the table has an index with information that is not written, such as a named index
-    or a `MultiIndex`.
+    referenced by a template section, if the template selects no columns for the report
+    (see `explain_empty_report`), and if a compiled section has an empty header or the
+    same header for several of its columns, for example after `remove_tag`. Emits a
+    `UserWarning` if the table has an index with information that is not written, such
+    as a named index or a `MultiIndex`.
 
     Args:
         table_template: The template describing how table sections should be generated.
@@ -599,21 +599,13 @@ def prepare_compiled_sections(
     compiled_sections = remove_empty_compiled_sections(
         _compile_written_sections(table_template, table)
     )
-    if all(section.template_section is None for section in compiled_sections):
-        section_count = len(table_template.sections)
-        if section_count == 0:
-            message = (
-                "The template defines no sections, so no columns were matched. "
-                "Add at least one section to the template."
-            )
-        else:
-            section_word = "section" if section_count == 1 else "sections"
-            message = (
-                f"None of the template's {section_count} {section_word} matched any "
-                "column in the table. Check that the template matches the table's "
-                "column names."
-            )
-        warnings.warn(message, TemplateWarning, stacklevel=2)
+    empty_report_reason = explain_empty_report(
+        len(table_template.sections),
+        any(section.template_section is not None for section in compiled_sections),
+        table_template.settings["append_remaining_columns"],
+    )
+    if empty_report_reason:
+        warnings.warn(empty_report_reason, TemplateWarning, stacklevel=2)
     _check_timezones(table, compiled_sections)
     _warn_unclear_headers(compiled_sections)
     widen_narrow_sections(compiled_sections)
@@ -723,6 +715,41 @@ def format_empty_sections(table_match: TableMatch) -> str:
         return ""
     names = _join_names(empty, limit=len(empty))
     return f"Empty sections: {len(empty)} of {len(sections)}: {names}"
+
+
+def explain_empty_report(
+    section_count: int, any_section_matched: bool, append_remaining_columns: bool
+) -> str:
+    """Return the reason why a template selects no columns of a table for a report.
+
+    A template without sections is accepted if it appends the remaining columns. If a
+    template has sections and none of them matches, the remaining columns do not count,
+    because the template probably belongs to another table.
+
+    Args:
+        section_count: Number of sections of the template.
+        any_section_matched: True if at least one section writes a column.
+        append_remaining_columns: The setting `append_remaining_columns` of the
+            template.
+
+    Returns:
+        A message with the reason, or an empty text if the report has content.
+    """
+    if any_section_matched:
+        return ""
+    if section_count == 0:
+        if append_remaining_columns:
+            return ""
+        return (
+            "The template defines no sections, so no columns were matched. "
+            "Add at least one section to the template."
+        )
+    section_word = "section" if section_count == 1 else "sections"
+    return (
+        f"None of the template's {section_count} {section_word} matched any "
+        "column in the table. Check that the template matches the table's "
+        "column names."
+    )
 
 
 def compile_sections(

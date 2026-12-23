@@ -9,6 +9,7 @@ import pytest
 
 import xlsxreport
 from xlsxreport.builder import ReportBuilder, TocWriter
+from xlsxreport.exceptions import TemplateError
 from xlsxreport.template import TableTemplate
 
 
@@ -162,7 +163,8 @@ class TestWriteReport:
     def test_writes_single_tab_report_from_table_template(self, tmp_path, table):
         filepath = tmp_path / "report.xlsx"
         template = TableTemplate(sections={"One": {"tag": "^C1"}}, settings={"append_remaining_columns": False})
-        xlsxreport.write_report(table, template, filepath, tab_name="Data")
+        table_match = xlsxreport.write_report(table, template, filepath, tab_name="Data")
+        assert table_match == xlsxreport.match_columns(table, template)
         workbook = openpyxl.load_workbook(filepath)
         assert workbook.sheetnames == ["Data"]
         assert [cell.value for cell in workbook["Data"][1]] == ["C1"]
@@ -172,6 +174,14 @@ class TestWriteReport:
         template = TableTemplate(sections={"All": {"tag": "^Text"}})
         with pytest.raises(ValueError, match="32,767"):
             xlsxreport.write_report(pd.DataFrame({"Text": ["a" * 32_768]}), template, filepath)
+        assert not filepath.exists()
+
+    @pytest.mark.parametrize("sections, append", [({"S": {"columns": ["Gone"]}}, True), ({}, False)])
+    def test_template_that_selects_no_columns_raises_without_writing_a_file(self, tmp_path, table, sections, append):
+        filepath = tmp_path / "report.xlsx"
+        template = TableTemplate(sections=sections, settings={"append_remaining_columns": append})
+        with pytest.raises(TemplateError):
+            xlsxreport.write_report(table, template, filepath)
         assert not filepath.exists()
 
 
