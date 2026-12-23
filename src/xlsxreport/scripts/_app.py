@@ -12,13 +12,13 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
-from difflib import get_close_matches
 from enum import Enum
 from typing import TextIO
 
 from cyclopts import App, CycloptsError, Parameter
 
-from xlsxreport import __version__, get_template_path, list_templates
+from xlsxreport import __version__, get_template_path
+from xlsxreport.appdir import suggest_template_name
 from xlsxreport.compiler import TableMatch, explain_empty_report
 from xlsxreport.validate import IssueLevel, TemplateIssue
 
@@ -148,10 +148,8 @@ def resolve_template_path(template: str, *, param_name: str = "TEMPLATE") -> str
     try:
         return get_template_path(template)
     except FileNotFoundError as error:
-        # Compared without extension, which would make unrelated short names similar.
-        names = {pathlib.Path(file.name).stem: file.name for file in list_templates()}
-        matches = get_close_matches(pathlib.Path(template).stem, names, n=1)
-        suggestion = f" Did you mean {names[matches[0]]!r}?" if matches else ""
+        similar_name = suggest_template_name(template)
+        suggestion = f" Did you mean {similar_name!r}?" if similar_name else ""
         raise CycloptsError(
             msg=(
                 f"Invalid value for '{param_name}': "

@@ -6,6 +6,7 @@ import pathlib
 import shutil
 from collections.abc import Iterator
 from dataclasses import dataclass
+from difflib import get_close_matches
 from typing import Literal
 
 import platformdirs
@@ -76,7 +77,8 @@ def get_template_path(template: str | os.PathLike[str]) -> str:
         Path to the template file.
 
     Raises:
-        FileNotFoundError: If `template` is not found in any of those locations.
+        FileNotFoundError: If `template` is not found in any of those locations. The
+            message suggests the available template with the most similar name, if any.
     """
     template = os.fspath(template)
     if pathlib.Path(template).is_file():
@@ -86,7 +88,62 @@ def get_template_path(template: str | os.PathLike[str]) -> str:
     for path in _get_default_template_files():
         if path.name == template:
             return path.as_posix()
-    raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), template)
+    similar_name = suggest_template_name(template)
+    suggestion = f" Did you mean {similar_name!r}?" if similar_name else ""
+    user_dir = pathlib.Path(locate_appdir()).as_posix()
+    raise FileNotFoundError(
+        errno.ENOENT,
+        f"No such template.{suggestion} Searched for a file with this path, and in "
+        f"the user template directory {user_dir!r} and the bundled templates",
+        template,
+    )
+
+
+def suggest_template_name(template: str) -> str | None:
+    """Return the filename of the available template with the most similar name.
+
+    Args:
+        template: Path or filename of a template that was not found.
+
+    Returns:
+        The filename, or None if no available template has a similar name.
+    """
+    # Compared without extension, which would make unrelated short names similar.
+    names = {pathlib.Path(file.name).stem: file.name for file in list_templates()}
+    matches = get_close_matches(pathlib.Path(template).stem, names, n=1)
+    return names[matches[0]] if matches else None
+
+
+def read_template_text(filepath: str | os.PathLike[str]) -> str:
+    """Return the text of a template file.
+
+    Does not look for a template by name, but the error for a missing file points to
+    `get_template_path` if `filepath` is the name of an available template.
+
+    Args:
+        filepath: Path to the template file.
+
+    Returns:
+        The content of the file, read with UTF-8 encoding.
+
+    Raises:
+        FileNotFoundError: If the file does not exist.
+    """
+    try:
+        with open(filepath, encoding="utf-8") as file:
+            return file.read()
+    except FileNotFoundError:
+        name = os.fspath(filepath)
+        if os.path.basename(name) != name:
+            raise
+        if name not in {template.name for template in list_templates()}:
+            raise
+        raise FileNotFoundError(
+            errno.ENOENT,
+            "No such file, but a template with this name is available. Use "
+            f"get_template_path({name!r}) as the path",
+            name,
+        ) from None
 
 
 def list_templates() -> list[TemplateFile]:

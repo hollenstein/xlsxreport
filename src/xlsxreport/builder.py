@@ -557,15 +557,24 @@ class ReportTableWriter:
     ) -> None:
         """Write the formatted table to the Excel file.
 
+        The warnings of XlsxReport name the tab.
+
         Args:
             workbook: The xlsxwriter.Workbook instance that represents the Excel file.
             worksheet: The xlsxwriter.worksheet.Worksheet instance that represents
                 the tab where the table will be written.
         """
-        compiled_sections = prepare_compiled_sections(self._table_template, self._table)
-        SectionWriter(workbook).write_sections(
-            worksheet, compiled_sections, self._table_template.settings
-        )
+        tab_name = str(worksheet.get_name())
+        # Two blocks, so that a warning that the caller turns into an error stops the
+        # report before the table is written.
+        with _name_tab_in_warnings(tab_name):
+            compiled_sections = prepare_compiled_sections(
+                self._table_template, self._table
+            )
+        with _name_tab_in_warnings(tab_name):
+            SectionWriter(workbook).write_sections(
+                worksheet, compiled_sections, self._table_template.settings
+            )
 
 
 class TocWriter:
@@ -663,6 +672,35 @@ def _note_failing_tab(tab_name: str) -> Iterator[None]:
     except Exception as error:
         error.add_note(f"The error occurred while writing the report tab {tab_name!r}.")
         raise
+
+
+@contextmanager
+def _name_tab_in_warnings(tab_name: str) -> Iterator[None]:
+    """Add the name of the tab being written to the warnings of XlsxReport in the block.
+
+    The warnings are emitted again at the end of the block, also after an exception, so
+    that the warning filters of the caller apply to them. The warnings of other
+    packages are shown without a change if the filters of the caller let them pass.
+    """
+    package_directory = os.path.dirname(__file__)
+    caught: list[warnings.WarningMessage] = []
+    try:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.filterwarnings("always", module=r"xlsxreport\.")
+            yield
+    finally:
+        for warning in caught:
+            if warning.filename.startswith(package_directory):
+                warnings.warn(
+                    f"{warning.message} The warning occurred while writing the report "
+                    f"tab {tab_name!r}.",
+                    warning.category,
+                    stacklevel=1,
+                )
+            else:
+                warnings.showwarning(
+                    warning.message, warning.category, warning.filename, warning.lineno
+                )
 
 
 def _validate_tab_name(tab_name: str):

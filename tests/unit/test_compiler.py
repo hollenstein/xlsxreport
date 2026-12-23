@@ -1240,6 +1240,38 @@ class TestCompileSection:
         compiled_sections = compiler.compile_sections(table_template, example_table)
         assert len(compiled_sections) == 0
 
+    @pytest.mark.parametrize(
+        "section, columns, match",
+        [
+            ({"columns": ["A", "B", "A"]}, ["A", "B"], "section 'S' lists columns more than once.*: 'A'"),
+            ({"columns": ["A"]}, ["A", "A"], "table has several columns.*section 'S' selects: 'A'"),
+            ({"tag": "^A"}, ["A", "A"], "table has several columns.*section 'S' selects: 'A'"),
+            ({"tag": "^A", "labels": ["1"]}, ["A 1", "A 1"], "table has several columns.*section 'S' selects: 'A 1'"),
+            (
+                {"tag": " vs ", "columns": ["FC"]},
+                ["FC a vs b", "FC a vs b"],
+                "table has several columns.*section 'S' selects: 'FC a vs b'",
+            ),
+        ],
+        ids=["section list", "standard", "tag", "label tag", "comparison"],
+    )
+    def test_repeated_columns_raise_value_error_that_names_their_origin(self, section, columns, match):
+        table = pd.DataFrame([range(len(columns))], columns=columns)
+        with pytest.raises(ValueError, match=match):
+            compiler.compile_sections(TableTemplate(sections={"S": section}), table)
+
+    def test_repeated_table_columns_that_no_section_selects_are_accepted(self):
+        table = pd.DataFrame([[1, 2, 3]], columns=["A", "B", "B"])
+        sections = compiler.compile_sections(TableTemplate(sections={"S": {"columns": ["A"]}}), table)
+        assert sections[0].data.columns.tolist() == ["A"]
+
+    @pytest.mark.parametrize("labels", [{}, {"labels": ["1", "2", "3"]}], ids=["tag", "label tag"])
+    def test_log2_on_text_raises_value_error_that_names_section_and_columns(self, labels):
+        table = pd.DataFrame({"A 1": ["x"], "A 2": [1.0], "A 3": ["y"]})
+        template = TableTemplate(sections={"S": {"tag": "^A", "log2": True, **labels}})
+        with pytest.raises(ValueError, match="section 'S' uses 'log2'.*: 'A 1', 'A 3'"):
+            compiler.compile_sections(template, table)
+
 
 class TestCompileRemaininColumnSection:
     def test_correct_columns_selected_for_section(self, table_template, example_table, compiled_standard_section):
@@ -1267,7 +1299,7 @@ class TestCompileRemaininColumnSection:
     def test_template_formats_unchanged_when_compile_raises(self, table_template):
         original_formats = dict(table_template.formats)
         table = pd.DataFrame([[1, 2]], columns=["Dup", "Dup"])
-        with pytest.raises(ValueError, match="duplicate columns"):
+        with pytest.raises(ValueError, match="table has several columns.*'Dup'"):
             compiler.compile_remaining_column_section(table_template, [], table)
         assert dict(table_template.formats) == original_formats
 

@@ -33,6 +33,7 @@ import xlsxwriter  # type: ignore
 import yaml
 from xlsxwriter.format import Format  # type: ignore
 
+from xlsxreport.appdir import read_template_text
 from xlsxreport.exceptions import TemplateError, TemplateWarning
 from xlsxreport.schemas import (
     CONDITIONAL_FORMAT_SCALE_TYPES,
@@ -96,7 +97,8 @@ def check_template(template: str | os.PathLike | Mapping) -> list[TemplateIssue]
         no warnings.
 
     Raises:
-        FileNotFoundError: If `template` is a path to a file that does not exist.
+        FileNotFoundError: If `template` is a path to a file that does not exist. To
+            check a template by its name, use `get_template_path(name)` as the path.
         TypeError: If `template` is neither a path nor a mapping.
     """
     if isinstance(template, Mapping):
@@ -106,8 +108,7 @@ def check_template(template: str | os.PathLike | Mapping) -> list[TemplateIssue]
             "'template' must be a file path or a mapping, "
             f"not {type(template).__name__}"
         )
-    with open(template, encoding="utf-8") as file:
-        _, issues = check_template_text(file.read())
+    _, issues = check_template_text(read_template_text(template))
     return issues
 
 

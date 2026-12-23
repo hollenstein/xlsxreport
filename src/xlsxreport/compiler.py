@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import warnings
 from collections import Counter
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Collection, Hashable, Iterable, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
 from difflib import get_close_matches
@@ -766,6 +766,10 @@ def compile_sections(
 
     Returns:
         A list of compiled table sections.
+
+    Raises:
+        ValueError: If a section selects the same column name more than once.
+        ValueError: If a section with `log2` selects a column that is not numeric.
     """
     all_compiled_sections = []
     for name, section in table_template.sections.items():
@@ -773,6 +777,7 @@ def compile_sections(
         if section.category == SectionCategory.UNKNOWN:
             continue
 
+        _check_selected_columns(name, section, table)
         _SectionCompiler = get_section_compiler(section.category)
         section_compiler = _SectionCompiler(table_template)
         compiled_sections = section_compiler.compile(section_template, table)
@@ -797,11 +802,15 @@ def compile_remaining_column_section(
 
     Returns:
         A compiled table section containing all columns not present in other sections.
+
+    Raises:
+        ValueError: If the table has several remaining columns with the same name.
     """
     observed_columns: set = set()
     for section in compiled_sections:
         observed_columns.update(section.data.columns)
     selected_cols = [column for column in table if column not in observed_columns]
+    _check_repeated_table_columns(table, selected_cols)
 
     section_compiler = StandardSectionCompiler(table_template)
     section_template = {
@@ -900,7 +909,8 @@ def eval_data_with_log2_transformation(
 
     Args:
         table: The table to select columns from.
-        columns: The columns to select from the table.
+        columns: The columns to select from the table. If "log2" is True, they must be
+            numeric, which `compile_sections` checks.
         section_template: A dictionary containing the key "log2" (bool), which
             determines whether to apply a log2 transformation.
 
@@ -910,8 +920,6 @@ def eval_data_with_log2_transformation(
     """
     data = table[columns].copy()
     if section_template.get("log2", False):
-        if not data.select_dtypes(exclude="number").columns.empty:
-            raise ValueError("Cannot log2 transform non-numeric columns.")
         data = data.mask(data <= 0, np.nan)
         data = cast(pd.DataFrame, np.log2(data))
 
@@ -1402,6 +1410,79 @@ def _compile_written_sections(
     if table_template.settings["remove_duplicate_columns"]:
         prune_compiled_sections(compiled_sections)
     return compiled_sections
+
+
+def _check_selected_columns(
+    name: str, section: TemplateSection, table: pd.DataFrame
+) -> None:
+    """Raise a `ValueError` if a section selects columns that it can't write."""
+    section_template = section.to_dict()
+    selected = _select_section_columns(section, table.columns)
+    # A tag section with an empty tag, as `ReportBuilder.add_table` creates it, selects
+    # the whole table. Its name would not help to find the columns.
+    selects_all = (
+        section.category == SectionCategory.TAG and section_template["tag"] == ""
+    )
+    _check_repeated_table_columns(table, selected, None if selects_all else name)
+
+    repeated = [column for column, count in Counter(selected).items() if count > 1]
+    if repeated:
+        raise ValueError(
+            f"The section {name!r} lists columns more than once in 'columns': "
+            f"{_join_names(repeated)}. Remove the repeated entries."
+        )
+    if section_template.get("log2", False):
+        not_numeric = table[selected].select_dtypes(exclude="number").columns
+        if not not_numeric.empty:
+            raise ValueError(
+                f"The section {name!r} uses 'log2', but some of its columns are not "
+                f"numeric: {_join_names(list(not_numeric))}. Convert them to numbers "
+                "or remove 'log2' from the section."
+            )
+
+
+def _check_repeated_table_columns(
+    table: pd.DataFrame, selected: Iterable[Hashable], section_name: str | None = None
+) -> None:
+    """Raise a `ValueError` if the table has several columns with a selected name.
+
+    The message names the section only if `section_name` is given.
+    """
+    repeated_in_table = set(table.columns[table.columns.duplicated()])
+    repeated = [name for name in dict.fromkeys(selected) if name in repeated_in_table]
+    if repeated:
+        selection = (
+            ""
+            if section_name is None
+            else f" that the section {section_name!r} selects"
+        )
+        raise ValueError(
+            f"The table has several columns with the same name{selection}: "
+            f"{_join_names(repeated)}. Rename or remove the repeated columns."
+        )
+
+
+def _select_section_columns(
+    section: TemplateSection, columns: Collection[str]
+) -> list[str]:
+    """Return the columns that a section selects, with repeated names."""
+    section_template = section.to_dict()
+    if section.category == SectionCategory.STANDARD:
+        return eval_standard_section_columns(columns, section_template)
+    if section.category == SectionCategory.TAG:
+        return eval_tag_section_columns(columns, section_template)
+    if section.category == SectionCategory.LABEL_TAG:
+        return eval_label_tag_section_columns(columns, section_template)
+    # Several comparisons can share a column, which is not a repeated name.
+    return list(
+        dict.fromkeys(
+            column
+            for group in eval_comparison_groups(columns, section_template)
+            for column in eval_comparison_group_columns(
+                columns, section_template, group
+            )
+        )
+    )
 
 
 def _find_unmatched_columns(

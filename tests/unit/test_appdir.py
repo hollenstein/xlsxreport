@@ -1,9 +1,13 @@
+from __future__ import annotations
+
+import errno
 import pathlib
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 import xlsxreport.appdir as appdir
+from xlsxreport import TableTemplate, check_template
 
 
 @patch("xlsxreport.appdir.platformdirs.user_data_dir")
@@ -86,6 +90,27 @@ class TestGetTemplatePath:
         assert resolved.name == "maxquant.yaml"
         assert resolved.parent.name == "default_templates"
 
-    def test_unknown_template_raises_file_not_found_error(self):
-        with pytest.raises(FileNotFoundError):
-            appdir.get_template_path("non.existing.file")
+    @pytest.mark.parametrize("name, suggestion", [("maxquant", "'maxquant.yaml'"), ("non.existing.file", None)])
+    def test_unknown_template_error_names_the_user_directory_and_a_similar_template(self, name, suggestion):
+        with pytest.raises(FileNotFoundError) as excinfo:
+            appdir.get_template_path(name)
+        assert (excinfo.value.errno, excinfo.value.filename) == (errno.ENOENT, name)
+        assert self.appdir.as_posix() in str(excinfo.value)
+        assert ("Did you mean" in str(excinfo.value)) == (suggestion is not None)
+        assert suggestion is None or suggestion in str(excinfo.value)
+
+
+class TestReadTemplateText:
+    @pytest.mark.parametrize("read", [TableTemplate.load, check_template])
+    @pytest.mark.parametrize("path_type", [str, pathlib.Path])
+    @pytest.mark.parametrize("name, is_known", [("maxquant.yaml", True), ("other.yaml", False)])
+    def test_missing_file_error_points_to_get_template_path_for_a_known_template(
+        self, tmp_path, monkeypatch, read, path_type, name, is_known
+    ):
+        monkeypatch.setattr(appdir, "locate_appdir", lambda: str(tmp_path / "appdir"))
+        monkeypatch.chdir(tmp_path)
+        with pytest.raises(FileNotFoundError) as excinfo:
+            read(path_type(name))
+        assert excinfo.value.errno == errno.ENOENT
+        assert str(excinfo.value.filename) == name
+        assert (f"get_template_path({name!r})" in str(excinfo.value)) == is_known

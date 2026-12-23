@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pathlib
+import warnings
 
 import numpy as np
 import openpyxl
@@ -9,8 +10,8 @@ import pytest
 from xlsxwriter.exceptions import FileCreateError
 
 import xlsxreport
-from xlsxreport.builder import ReportBuilder, TabInfo, TocWriter
-from xlsxreport.exceptions import TemplateError
+from xlsxreport.builder import ReportBuilder, TabInfo, TocWriter, _name_tab_in_warnings
+from xlsxreport.exceptions import TemplateError, TemplateWarning
 from xlsxreport.template import TableTemplate
 
 
@@ -153,6 +154,47 @@ class TestReportBuilderBuild:
             builder.build()
         assert any("'Tab 1'" in note for note in excinfo.value.__notes__)
 
+    def test_each_warning_names_its_tab(self, tmp_path, table):
+        template = TableTemplate(sections={"S": {"tag": "^C", "format": "nope"}})
+        with pytest.warns(TemplateWarning) as caught:
+            with ReportBuilder(tmp_path / "report.xlsx") as builder:
+                builder.add_report_table(table, template, "Tab 1")
+                builder.add_report_table(table, template, "Tab 2")
+        messages = [str(warning.message) for warning in caught]
+        assert len(messages) == 2
+        assert "'nope'" in messages[0] and "'Tab 1'" in messages[0]
+        assert "'nope'" in messages[1] and "'Tab 2'" in messages[1]
+
+    def test_template_warning_turned_into_an_error_stops_before_the_table_is_written(self, tmp_path):
+        filepath = tmp_path / "report.xlsx"
+        table = pd.DataFrame({"Text": ["a" * 32_768]})
+        template = TableTemplate(sections={"S": {"tag": "^Text", "format": "nope"}})
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", TemplateWarning)
+            with pytest.raises(TemplateWarning, match="'Tab 1'") as excinfo:
+                with ReportBuilder(filepath) as builder:
+                    builder.add_report_table(table, template, "Tab 1")
+        assert excinfo.value.__context__ is None
+        assert not filepath.exists()
+
+    @pytest.mark.parametrize("category", [UserWarning, FutureWarning])
+    @pytest.mark.parametrize("action, expected", [("always", ["other"]), ("ignore", [])])
+    def test_warnings_of_other_packages_are_not_changed(self, category, action, expected):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            warnings.filterwarnings(action, module=__name__)
+            with _name_tab_in_warnings("Tab 1"):
+                warnings.warn("other", category, stacklevel=1)
+        assert [str(warning.message) for warning in caught] == expected
+
+    def test_warnings_are_emitted_when_writing_the_tab_fails(self, tmp_path):
+        table = pd.DataFrame({"Text": ["a" * 32_768]})
+        template = TableTemplate(sections={"S": {"tag": "^Text", "format": "nope"}})
+        builder = ReportBuilder(tmp_path / "report.xlsx")
+        builder.add_report_table(table, template, "Tab 1")
+        with pytest.warns(TemplateWarning, match="'Tab 1'"), pytest.raises(ValueError, match="32,767"):
+            builder.build()
+
 
 class TestReportBuilderTableValues:
     @pytest.mark.parametrize("log2, expected", [(False, ["inf", "-inf", 4]), (True, ["inf", None, 2])])
@@ -180,6 +222,13 @@ class TestReportBuilderTableValues:
             with ReportBuilder(str(filepath)) as builder:
                 builder.add_table(table, "Tab 1")
         assert not filepath.exists()
+
+    def test_add_table_names_repeated_columns_but_no_section(self, tmp_path):
+        builder = ReportBuilder(tmp_path / "report.xlsx")
+        builder.add_table(pd.DataFrame([[1, 2]], columns=["A", "A"]), "Tab 1")
+        with pytest.raises(ValueError, match="'A'") as excinfo:
+            builder.build()
+        assert "section" not in str(excinfo.value)
 
     @pytest.mark.parametrize("use_report_table", [False, True])
     def test_adding_a_table_with_a_named_index_warns(self, tmp_path, table, use_report_table):

@@ -14,6 +14,7 @@ from copy import deepcopy
 
 import yaml
 
+from xlsxreport.appdir import read_template_text
 from xlsxreport.schemas import MAIN_SECTIONS
 from xlsxreport.template.formats import (
     TableTemplateConditionalFormats,
@@ -180,7 +181,8 @@ class TableTemplate:
         and a `supheader` while the setting `write_supheader` is not set.
 
         Raises:
-            FileNotFoundError: If the file does not exist.
+            FileNotFoundError: If the file does not exist. To load a template by its
+                name, use `get_template_path(name)` as the path.
             TemplateError: If the template has errors, for example a YAML syntax error
                 or a key that is defined twice. The message lists all of them.
 
@@ -188,9 +190,9 @@ class TableTemplate:
             TemplateWarning: For each warning of the template check, for example an
                 unknown setting or an unknown top-level key.
         """
-        with open(filepath, encoding="utf-8") as file:
-            text = file.read()
-        document, issues = check_template_text(text, section_references=False)
+        document, issues = check_template_text(
+            read_template_text(filepath), section_references=False
+        )
         raise_template_issues(issues, f"The template file {os.fspath(filepath)!r}")
         return cls._from_checked_document(document)
 
