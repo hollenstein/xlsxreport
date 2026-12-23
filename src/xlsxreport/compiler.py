@@ -269,7 +269,10 @@ class SectionMatch:
         if self.kind == SECTION_KIND_NAMES[SectionCategory.LABEL_TAG]:
             return f"no column matches {tag} and one of the labels"
         if self.kind == SECTION_KIND_NAMES[SectionCategory.COMPARISON]:
-            return f"no column contains {tag} and one of the entries of 'columns'"
+            return (
+                f"no column consists of a comparison with {tag} and one of the "
+                "entries of 'columns'"
+            )
         if self.unmatched:
             return "none of its columns is in the table"
         return "its list of columns is empty"

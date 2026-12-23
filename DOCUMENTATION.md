@@ -410,7 +410,7 @@ Defines the default column widths in pixels. This parameter is overwritten by th
   - Default: `64`
 
 - `log2_tag`<br>
-If specified, this tag is added as a suffix to the column headers of a `tag template section` or a `label tag template section` to indicate that a log2 transformation has been applied. It is added after a space, so the tag itself needs none. The `log2_tag` is only added if the section parameter `log2` is set to `True`. If the section parameter `remove_tag` is set to True, the `log2_tag` is added to the section supheader instead of the column headers.
+If specified, this tag is added as a suffix to the column headers and the supheader of a `tag template section` or a `label tag template section` to indicate that a log2 transformation has been applied. It is added after a space, so the tag itself needs none. The `log2_tag` is only added if the section parameter `log2` is set to `True`. If the section parameter `remove_tag` is set to `True`, the `log2_tag` is added only to the supheader.
   - Type: `str`
   - Default ""
 
