@@ -140,7 +140,7 @@ To get help for a specific command (`compile`, `init`, `inspect`, `reference`, `
 xlsxreport <command> --help
 ```
 
-To look up the settings and section parameters that a template can have in the installed version, with their types, defaults and descriptions, run the following command. Add a parameter name, for example `tag`, to show only this parameter:
+To look up the section parameters, settings and common format properties that a template can have in the installed version, with their types, defaults and descriptions, run the following command. Add a name, for example `tag` or `bg_color`, to show only this parameter:
 
 ```shell
 xlsxreport reference

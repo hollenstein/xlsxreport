@@ -1,12 +1,30 @@
 from __future__ import annotations
 
+import pytest
+import yaml
+
 from xlsxreport import template_reference
-from xlsxreport.schemas import DEFAULT_SETTINGS, SECTION_CATEGORY_SCHEMAS, SECTION_KIND_NAMES
+from xlsxreport.schemas import (
+    CONDITIONAL_FORMAT_PARAMETERS,
+    CONDITIONAL_FORMAT_TYPES,
+    DEFAULT_SETTINGS,
+    FORMAT_PROPERTIES,
+    SECTION_CATEGORY_SCHEMAS,
+    SECTION_KIND_NAMES,
+    SPECIAL_FORMATS,
+)
 
 
 class TestTemplateReference:
-    def test_covers_every_setting_and_section_parameter_once(self):
-        expected = [(name, None) for name in DEFAULT_SETTINGS]
+    def test_covers_every_parameter_once(self):
+        schemas = [
+            DEFAULT_SETTINGS,
+            SPECIAL_FORMATS,
+            FORMAT_PROPERTIES,
+            CONDITIONAL_FORMAT_TYPES,
+            CONDITIONAL_FORMAT_PARAMETERS,
+        ]
+        expected = [(name, None) for schema in schemas for name in schema]
         expected += [
             (name, SECTION_KIND_NAMES[category])
             for category, schema in SECTION_CATEGORY_SCHEMAS.items()
@@ -31,4 +49,18 @@ class TestTemplateReference:
             ("labels", ("label tag section",)),
             ("tag", ("comparison section",)),
             ("columns", ("comparison section",)),
+            ("type", ()),
         }
+
+    @pytest.mark.parametrize(
+        "name, rules",
+        [("num_format", FORMAT_PROPERTIES["num_format"]), ("mid_type", CONDITIONAL_FORMAT_PARAMETERS["mid_type"])],
+    )
+    def test_description_of_a_format_property_ends_with_its_example_as_yaml(self, name, rules):
+        (param,) = [param for param in template_reference() if param.name == name]
+        assert yaml.safe_load(param.description.split("Example: ")[1]) == rules["meta"]["example"]
+
+    def test_description_has_the_rule_types_and_allowed_values(self):
+        (param,) = [param for param in template_reference() if param.name == "mid_type"]
+        assert "Only for '3_color_scale'." in param.description
+        assert "Allowed values: 'num', 'percent', 'percentile', 'formula'." in param.description

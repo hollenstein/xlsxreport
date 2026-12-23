@@ -1,3 +1,4 @@
+import zipfile
 from decimal import Decimal
 from io import BytesIO
 
@@ -9,6 +10,13 @@ from xlsxwriter import Workbook as Workbook
 import xlsxreport.compiler as compiler
 import xlsxreport.writer as writer
 from xlsxreport.exceptions import TemplateWarning
+from xlsxreport.schemas import (
+    CONDITIONAL_FORMAT_PARAMETERS,
+    CONDITIONAL_FORMAT_TYPES,
+    FORMAT_PROPERTIES,
+    SPECIAL_FORMATS,
+)
+from xlsxreport.validate import check_template
 
 
 class ExcelWriteReadTestManager:
@@ -515,3 +523,93 @@ class TestHashableFromDictionary:
         hashable_1 = writer._hashable_from_dict({"A": 1})
         hashable_2 = writer._hashable_from_dict({"A": 2})
         assert hashable_1 != hashable_2
+
+
+def write_format(description: dict) -> tuple:
+    with ExcelWriteReadTestManager() as excel_manager:
+        excel_manager.worksheet.write(0, 0, 1, excel_manager.workbook.add_format(description))
+    cell = excel_manager.loaded_worksheet["A1"]
+    parts = (cell.number_format, cell.font, cell.alignment, cell.fill, cell.border)
+    return tuple(repr(part) for part in parts)
+
+
+def write_conditional_format(description: dict) -> str:
+    with ExcelWriteReadTestManager() as excel_manager:
+        assert excel_manager.worksheet.conditional_format("A1:A3", description) == 0
+    # openpyxl drops the Excel 2010 parameters of data bars, so read the XML instead.
+    with zipfile.ZipFile(excel_manager.buffer) as archive:
+        return archive.read("xl/worksheets/sheet1.xml").decode()
+
+
+def without(description: dict, name: str) -> dict:
+    return {key: value for key, value in description.items() if key != name}
+
+
+CONDITIONAL_FORMAT_CASES = [
+    (rule_type, name)
+    for name, rules in CONDITIONAL_FORMAT_PARAMETERS.items()
+    for rule_type in rules["meta"].get("rule_types", CONDITIONAL_FORMAT_TYPES)
+    if name != "type"
+]
+
+
+class TestDescribedFormats:
+    """Check that xlsxwriter still works as `xlsxreport reference` describes it."""
+
+    @pytest.mark.parametrize("name", FORMAT_PROPERTIES)
+    def test_example_of_format_property_changes_the_written_cell(self, name):
+        example = FORMAT_PROPERTIES[name]["meta"]["example"]
+        assert write_format(example) != write_format(without(example, name))
+
+    @pytest.mark.parametrize("name", [name for name, rules in FORMAT_PROPERTIES.items() if "allowed" in rules])
+    def test_allowed_values_of_format_property_give_different_cells(self, name):
+        allowed = FORMAT_PROPERTIES[name]["allowed"]
+        assert len({write_format({name: value}) for value in allowed}) == len(allowed)
+
+    @pytest.mark.parametrize("name", [name for name, rules in FORMAT_PROPERTIES.items() if "default" in rules])
+    def test_default_of_format_property_does_not_change_the_cell(self, name):
+        assert write_format({name: FORMAT_PROPERTIES[name]["default"]}) == write_format({})
+
+    def test_fill_needs_only_one_of_both_colors(self):
+        color = "#d9e2f3"
+        assert write_format({"bg_color": color}) == write_format({"fg_color": color})
+        with ExcelWriteReadTestManager() as excel_manager:
+            both = excel_manager.workbook.add_format({"bg_color": color, "fg_color": color})
+            excel_manager.worksheet.write(0, 0, 1, both)
+        assert excel_manager.loaded_worksheet["A1"].fill.fill_type is None
+
+    @pytest.mark.parametrize("rule_type, name", CONDITIONAL_FORMAT_CASES)
+    def test_example_of_conditional_format_parameter_changes_the_rule(self, rule_type, name):
+        rule = {"type": rule_type, **CONDITIONAL_FORMAT_PARAMETERS[name]["meta"]["example"]}
+        assert write_conditional_format(rule) != write_conditional_format(without(rule, name))
+
+    @pytest.mark.parametrize(
+        "rule_type, name",
+        [case for case in CONDITIONAL_FORMAT_CASES if "allowed" in CONDITIONAL_FORMAT_PARAMETERS[case[1]]],
+    )
+    def test_allowed_values_of_conditional_format_parameter_give_different_rules(self, rule_type, name):
+        allowed = CONDITIONAL_FORMAT_PARAMETERS[name]["allowed"]
+        assert len({write_conditional_format({"type": rule_type, name: value}) for value in allowed}) == len(allowed)
+
+    @pytest.mark.parametrize(
+        "rule_type, name",
+        [case for case in CONDITIONAL_FORMAT_CASES if "default" in CONDITIONAL_FORMAT_PARAMETERS[case[1]]],
+    )
+    def test_default_of_conditional_format_parameter_does_not_change_the_rule(self, rule_type, name):
+        rule = {"type": rule_type, name: CONDITIONAL_FORMAT_PARAMETERS[name]["default"]}
+        if name == "bar_negative_color":  # any value turns on the Excel 2010 style
+            rule["data_bar_2010"] = True
+        assert write_conditional_format(rule) == write_conditional_format(without(rule, name))
+
+    def test_examples_pass_the_template_check(self):
+        document = {"formats": {}, "conditional_formats": {}}
+        for rules in SPECIAL_FORMATS.values():
+            document["formats"].update(rules["meta"]["example"])
+        for name, rules in FORMAT_PROPERTIES.items():
+            document["formats"][name] = rules["meta"]["example"]
+        for rules in CONDITIONAL_FORMAT_TYPES.values():
+            document["conditional_formats"].update(rules["meta"]["example"])
+        for rule_type, name in CONDITIONAL_FORMAT_CASES:
+            rule = {"type": rule_type, **CONDITIONAL_FORMAT_PARAMETERS[name]["meta"]["example"]}
+            document["conditional_formats"][f"{rule_type} {name}"] = rule
+        assert check_template(document) == []

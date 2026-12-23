@@ -9,9 +9,15 @@ This module is the single source of truth for the template parameters:
   the "sections" main section and the parameters each kind allows.
   `identify_section_category` finds the kind of an entry from its selecting parameters.
   `SECTION_KIND_NAMES` holds the names of the kinds for users.
+- `FORMAT_PROPERTIES` and `CONDITIONAL_FORMAT_PARAMETERS`: Define the common properties
+  of the entries in "formats" and "conditional_formats". XlsxWriter accepts more, so a
+  property that is missing here is not wrong. `SPECIAL_FORMATS` and
+  `CONDITIONAL_FORMAT_TYPES` describe the format names with a special meaning and the
+  supported types of conditional formats.
 
 Each parameter has a description for users under the rule `meta`, which cerberus
 ignores. `xlsxreport.template_reference` returns the parameters with their descriptions.
+The formats also have an `example` there: entries of a template that show the parameter.
 """
 
 from __future__ import annotations
@@ -52,6 +58,530 @@ CONDITIONAL_FORMAT_SCALE_TYPES: dict[str, dict[str, tuple[tuple[str, ...], bool]
     "data_bar": {
         "min_type": (_MIN_SCALE_TYPES, True),
         "max_type": (_MAX_SCALE_TYPES, True),
+    },
+}
+
+_COLOR_TEXT = "as '#RRGGBB' in quotes, or a name such as 'red'"
+_BORDER_STYLES: tuple[int, ...] = tuple(range(14))
+
+
+def _border_side(side: str) -> dict[str, Any]:
+    return {
+        "type": "integer",
+        "allowed": _BORDER_STYLES,
+        "default": 0,
+        "meta": {
+            "description": (
+                f"Line style of the {side} border, for example 1 (thin), 2 (medium) or "
+                "5 (thick). 'border' lists all styles."
+            ),
+            "example": {side: 2},
+        },
+    }
+
+
+def _border_side_color(side: str) -> dict[str, Any]:
+    return {
+        "type": "string",
+        "meta": {
+            "description": (
+                f"Color of the {side} border, {_COLOR_TEXT}. Has no effect without a "
+                "border line."
+            ),
+            "example": {side: 1, f"{side}_color": "#808080"},
+        },
+    }
+
+
+# The rule `allowed` lists the values to show to users. XlsxWriter also accepts other
+# spellings, for example 'centre' for `align`, and vertical alignments in `align`.
+FORMAT_PROPERTIES: dict[str, dict[str, Any]] = {
+    "num_format": {
+        "type": "string",
+        "default": "General",
+        "meta": {
+            "description": (
+                "Excel number format in quotes, for example '0' (no decimals), '0.00', "
+                "'0.00E+00' (scientific) or 'yyyy-mm-dd' (date). It changes how a "
+                "number is shown, not its value."
+            ),
+            "example": {"num_format": "0.00"},
+        },
+    },
+    "align": {
+        "type": "string",
+        "allowed": (
+            "left",
+            "center",
+            "right",
+            "fill",
+            "justify",
+            "center_across",
+            "distributed",
+        ),
+        "meta": {
+            "description": (
+                "Horizontal alignment. Without it, Excel aligns text left and numbers "
+                "right."
+            ),
+            "example": {"align": "center"},
+        },
+    },
+    "valign": {
+        "type": "string",
+        "allowed": ("top", "vcenter", "bottom", "vjustify", "vdistributed"),
+        "default": "bottom",
+        "meta": {
+            "description": (
+                "Vertical alignment. The value for the middle is 'vcenter', not "
+                "'center' or 'middle'."
+            ),
+            "example": {"valign": "vcenter"},
+        },
+    },
+    "text_wrap": {
+        "type": "boolean",
+        "default": False,
+        "meta": {
+            "description": (
+                "If true, long text is wrapped into several lines within the cell. The "
+                "header rows do not get higher by themselves; set 'header_height' or "
+                "'supheader_height'."
+            ),
+            "example": {"text_wrap": True},
+        },
+    },
+    "rotation": {
+        "type": "integer",
+        "default": 0,
+        "meta": {
+            "description": (
+                "Rotation of the text in degrees, from -90 to 90, or 270 for letters "
+                "below each other. Rotated headers need a larger 'header_height'."
+            ),
+            "example": {"rotation": 90},
+        },
+    },
+    "indent": {
+        "type": "integer",
+        "default": 0,
+        "meta": {
+            "description": "Number of steps by which the text is indented.",
+            "example": {"indent": 1},
+        },
+    },
+    "shrink": {
+        "type": "boolean",
+        "default": False,
+        "meta": {
+            "description": (
+                "If true, the text is shown smaller so that it fits into the cell. Has "
+                "no effect together with 'text_wrap'."
+            ),
+            "example": {"shrink": True},
+        },
+    },
+    "bold": {
+        "type": "boolean",
+        "default": False,
+        "meta": {
+            "description": "If true, the text is bold.",
+            "example": {"bold": True},
+        },
+    },
+    "italic": {
+        "type": "boolean",
+        "default": False,
+        "meta": {
+            "description": "If true, the text is italic.",
+            "example": {"italic": True},
+        },
+    },
+    "underline": {
+        "type": "integer",
+        "allowed": (0, 1, 2, 33, 34),
+        "default": 0,
+        "meta": {
+            "description": (
+                "Underline of the text: 0 (none), 1 (single), 2 (double), 33 (single, "
+                "accounting) or 34 (double, accounting)."
+            ),
+            "example": {"underline": 1},
+        },
+    },
+    "font_strikeout": {
+        "type": "boolean",
+        "default": False,
+        "meta": {
+            "description": "If true, the text is struck through.",
+            "example": {"font_strikeout": True},
+        },
+    },
+    "font_script": {
+        "type": "integer",
+        "allowed": (0, 1, 2),
+        "default": 0,
+        "meta": {
+            "description": (
+                "Position of the text: 0 (normal), 1 (superscript) or 2 (subscript)."
+            ),
+            "example": {"font_script": 1},
+        },
+    },
+    "font_name": {
+        "type": "string",
+        "default": "Calibri",
+        "meta": {
+            "description": (
+                "Name of the font. It must be installed on the computer that opens the "
+                "report."
+            ),
+            "example": {"font_name": "Arial"},
+        },
+    },
+    "font_size": {
+        "type": "float",
+        "default": 11,
+        "meta": {
+            "description": "Size of the font in points.",
+            "example": {"font_size": 9},
+        },
+    },
+    "font_color": {
+        "type": "string",
+        "meta": {
+            "description": f"Color of the text, {_COLOR_TEXT}.",
+            "example": {"font_color": "#c00000"},
+        },
+    },
+    "bg_color": {
+        "type": "string",
+        "meta": {
+            "description": (
+                f"Fill color of the cell, {_COLOR_TEXT}. 'fg_color' does the same. Use "
+                "the same one in 'header' and 'header_format', because a cell with "
+                "both and no 'pattern' has no fill."
+            ),
+            "example": {"bg_color": "#d9e2f3"},
+        },
+    },
+    "fg_color": {
+        "type": "string",
+        "meta": {
+            "description": (
+                f"Fill color of the cell, {_COLOR_TEXT}. 'bg_color' does the same. Use "
+                "the same one in 'header' and 'header_format', because a cell with "
+                "both and no 'pattern' has no fill."
+            ),
+            "example": {"fg_color": "#d9e2f3"},
+        },
+    },
+    "border": {
+        "type": "integer",
+        "allowed": _BORDER_STYLES,
+        "default": 0,
+        "meta": {
+            "description": (
+                "Line style of all four borders of the cell: 0 (none), 1 (thin), 2 "
+                "(medium), 3 (dashed), 4 (dotted), 5 (thick), 6 (double), 7 (hair), 8 "
+                "(medium dashed), 9 (dash-dot), 10 (medium dash-dot), 11 "
+                "(dash-dot-dot), 12 (medium dash-dot-dot) or 13 (slanted dash-dot)."
+            ),
+            "example": {"border": 1},
+        },
+    },
+    **{side: _border_side(side) for side in ("top", "bottom", "left", "right")},
+    "border_color": {
+        "type": "string",
+        "meta": {
+            "description": (
+                f"Color of all four borders of the cell, {_COLOR_TEXT}. Has no effect "
+                "without a border line."
+            ),
+            "example": {"border": 1, "border_color": "#808080"},
+        },
+    },
+    **{
+        f"{side}_color": _border_side_color(side)
+        for side in ("top", "bottom", "left", "right")
+    },
+}
+
+SPECIAL_FORMATS: dict[str, dict[str, Any]] = {
+    "header": {
+        "type": "dict",
+        "meta": {
+            "description": (
+                "A format with this name is applied to the headers of all sections. "
+                "The section parameter 'header_format' changes it for one section."
+            ),
+            "example": {"header": {"bold": True, "align": "center", "bottom": 2}},
+        },
+    },
+    "supheader": {
+        "type": "dict",
+        "meta": {
+            "description": (
+                "A format with this name is applied to the supheaders of all sections. "
+                "The section parameter 'supheader_format' changes it for one section."
+            ),
+            "example": {"supheader": {"bold": True, "align": "center", "bottom": 2}},
+        },
+    },
+}
+
+_COLOR_SCALES: tuple[str, ...] = ("2_color_scale", "3_color_scale")
+
+CONDITIONAL_FORMAT_TYPES: dict[str, dict[str, Any]] = {
+    "2_color_scale": {
+        "type": "dict",
+        "meta": {
+            "description": (
+                "A conditional format with this 'type' colors each cell by its value, "
+                "on a scale from 'min_color' to 'max_color'."
+            ),
+            "example": {
+                "scale": {
+                    "type": "2_color_scale",
+                    "min_color": "#ffffbf",
+                    "max_color": "#f25540",
+                }
+            },
+        },
+    },
+    "3_color_scale": {
+        "type": "dict",
+        "meta": {
+            "description": (
+                "A conditional format with this 'type' colors each cell by its value, "
+                "on a scale from 'min_color' over 'mid_color' to 'max_color'."
+            ),
+            "example": {
+                "heatmap": {
+                    "type": "3_color_scale",
+                    "min_color": "#2c7bb6",
+                    "mid_color": "#ffffbf",
+                    "max_color": "#f25540",
+                }
+            },
+        },
+    },
+    "data_bar": {
+        "type": "dict",
+        "meta": {
+            "description": (
+                "A conditional format with this 'type' draws a bar in each cell, whose "
+                "length shows the value."
+            ),
+            "example": {
+                "bar": {"type": "data_bar", "bar_color": "#abd9e9", "bar_solid": True}
+            },
+        },
+    },
+}
+
+# The rule `rule_types` under `meta` names the types that use the parameter. A parameter
+# without it applies to all types.
+CONDITIONAL_FORMAT_PARAMETERS: dict[str, dict[str, Any]] = {
+    "type": {
+        "required": True,
+        "type": "string",
+        "allowed": tuple(CONDITIONAL_FORMAT_TYPES),
+        "meta": {
+            "description": (
+                "Kind of the conditional format. Rules that format the cells above or "
+                "below a threshold, such as 'cell', are not supported."
+            ),
+            "example": {"type": "data_bar"},
+        },
+    },
+    "min_type": {
+        "type": "string",
+        "allowed": _MIN_SCALE_TYPES,
+        "meta": {
+            "description": (
+                "How the lower end of the scale is found: the lowest value ('min'), or "
+                "'min_value' as a number, percent, percentile or formula. Without it, "
+                "color scales use the lowest value, and Excel can choose the lower end "
+                "of a data bar."
+            ),
+            "example": {"min_type": "num", "min_value": 5},
+        },
+    },
+    "min_value": {
+        "type": "float",
+        "default": 0,
+        "meta": {
+            "description": (
+                "Lower end of the scale. Used only if 'min_type' is given and is not "
+                "'min'. With 'min_type: formula', it is a text such as '=$B$1'."
+            ),
+            "example": {"min_type": "num", "min_value": 5},
+        },
+    },
+    "min_color": {
+        "type": "string",
+        "meta": {
+            "rule_types": _COLOR_SCALES,
+            "description": f"Color at the lower end of the scale, {_COLOR_TEXT}.",
+            "example": {"min_color": "#ffffbf"},
+        },
+    },
+    "mid_type": {
+        "type": "string",
+        "allowed": _MID_SCALE_TYPES,
+        "default": "percentile",
+        "meta": {
+            "rule_types": ("3_color_scale",),
+            "description": (
+                "How the middle of the scale is found: 'mid_value' as a number, "
+                "percent, percentile or formula."
+            ),
+            "example": {"mid_type": "num", "mid_value": 0},
+        },
+    },
+    "mid_value": {
+        "type": "float",
+        "default": 50,
+        "meta": {
+            "rule_types": ("3_color_scale",),
+            "description": (
+                "Middle of the scale. With 'mid_type: formula', it is a text such as "
+                "'=$B$1'."
+            ),
+            "example": {"mid_type": "num", "mid_value": 0},
+        },
+    },
+    "mid_color": {
+        "type": "string",
+        "default": "#FFEB84",
+        "meta": {
+            "rule_types": ("3_color_scale",),
+            "description": f"Color in the middle of the scale, {_COLOR_TEXT}.",
+            "example": {"mid_color": "#ffffff"},
+        },
+    },
+    "max_type": {
+        "type": "string",
+        "allowed": _MAX_SCALE_TYPES,
+        "meta": {
+            "description": (
+                "How the upper end of the scale is found: the highest value ('max'), "
+                "or 'max_value' as a number, percent, percentile or formula. Without "
+                "it, color scales use the highest value, and Excel can choose the "
+                "upper end of a data bar."
+            ),
+            "example": {"max_type": "percentile", "max_value": 99},
+        },
+    },
+    "max_value": {
+        "type": "float",
+        "default": 0,
+        "meta": {
+            "description": (
+                "Upper end of the scale. Used only if 'max_type' is given and is not "
+                "'max'; always set it then. With 'max_type: formula', it is a text "
+                "such as '=$B$1'."
+            ),
+            "example": {"max_type": "percentile", "max_value": 99},
+        },
+    },
+    "max_color": {
+        "type": "string",
+        "meta": {
+            "rule_types": _COLOR_SCALES,
+            "description": f"Color at the upper end of the scale, {_COLOR_TEXT}.",
+            "example": {"max_color": "#f25540"},
+        },
+    },
+    "bar_color": {
+        "type": "string",
+        "default": "#638EC6",
+        "meta": {
+            "rule_types": ("data_bar",),
+            "description": f"Color of the bars, {_COLOR_TEXT}.",
+            "example": {"bar_color": "#abd9e9"},
+        },
+    },
+    "bar_solid": {
+        "type": "boolean",
+        "default": False,
+        "meta": {
+            "rule_types": ("data_bar",),
+            "description": "If true, the bars have a solid fill instead of a gradient.",
+            "example": {"bar_solid": True},
+        },
+    },
+    "bar_only": {
+        "type": "boolean",
+        "default": False,
+        "meta": {
+            "rule_types": ("data_bar",),
+            "description": "If true, the cells show the bars without the values.",
+            "example": {"bar_only": True},
+        },
+    },
+    "bar_direction": {
+        "type": "string",
+        "allowed": ("left", "right"),
+        "meta": {
+            "rule_types": ("data_bar",),
+            "description": (
+                "Side of the cell where the bars start: 'left' draws them from left to "
+                "right, 'right' from right to left. Without it, Excel chooses."
+            ),
+            "example": {"bar_direction": "left"},
+        },
+    },
+    "bar_border_color": {
+        "type": "string",
+        "meta": {
+            "rule_types": ("data_bar",),
+            "description": (
+                f"Color of the border of the bars, {_COLOR_TEXT}. Turns on "
+                "'data_bar_2010'. Without it, bars in that style have a border in the "
+                "color of the bars, and other bars have none."
+            ),
+            "example": {"bar_border_color": "#2c7bb6"},
+        },
+    },
+    "bar_no_border": {
+        "type": "boolean",
+        "default": False,
+        "meta": {
+            "rule_types": ("data_bar",),
+            "description": (
+                "If true, bars in the style of 'data_bar_2010' have no border. Other "
+                "bars never have one."
+            ),
+            "example": {"bar_solid": True, "bar_no_border": True},
+        },
+    },
+    "bar_negative_color": {
+        "type": "string",
+        "default": "#FF0000",
+        "meta": {
+            "rule_types": ("data_bar",),
+            "description": (
+                f"Color of the bars of negative values, {_COLOR_TEXT}. Turns on "
+                "'data_bar_2010'; only bars in that style have a separate color for "
+                "negative values."
+            ),
+            "example": {"bar_negative_color": "#f25540"},
+        },
+    },
+    "data_bar_2010": {
+        "type": "boolean",
+        "default": False,
+        "meta": {
+            "rule_types": ("data_bar",),
+            "description": (
+                "If true, the bars have the style of Excel 2010 and later, in which "
+                "negative values have their own color and direction. Parameters that "
+                "need this style, such as 'bar_solid', turn it on."
+            ),
+            "example": {"data_bar_2010": True},
+        },
     },
 }
 

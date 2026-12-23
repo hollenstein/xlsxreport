@@ -661,6 +661,20 @@ class TestReferenceCommand:
         headings = [line for line in result.stdout.splitlines() if line and not line.startswith(" ")]
         assert headings == ["tag (tag section)", "tag (label tag section)", "tag (comparison section)"]
 
+    @pytest.mark.parametrize(
+        "name, headings",
+        [
+            ("bg_color", ["bg_color (format property)"]),
+            ("supheader", ["supheader (all sections)", "supheader (special format name)"]),
+            ("data_bar", ["data_bar (conditional format type)"]),
+            ("bar_color", ["bar_color (conditional format parameter)"]),
+        ],
+    )
+    def test_format_names_are_described(self, run_cli, name, headings):
+        result = run_cli("reference", name)
+        assert result.exit_code == 0, result.stderr
+        assert [line for line in result.stdout.splitlines() if line and not line.startswith(" ")] == headings
+
     def test_json_holds_only_the_parameters(self, run_cli):
         result = run_cli("reference", "log2", "--json")
         assert result.exit_code == 0, result.stderr

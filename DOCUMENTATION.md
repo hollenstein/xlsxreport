@@ -305,6 +305,8 @@ In the `formats` area the formats must be defined that are applied in the `secti
 Refer to the [XlsxWriter](https://xlsxwriter.readthedocs.io/format.html#format-methods-and-format-properties)
 documentation for additional information which parameters can be defined for a format. Note that entries of the **Property** column from the documentation correspond to the keys that can be defined in the format mapping.
 
+`xlsxreport reference` lists the common properties with their allowed values and an example. For example, `xlsxreport reference bg_color` describes the fill color.
+
 Here is an example of a `formats` area that defines the formats "int", "float", "str", "header", and "supheader":
 
 ```YAML
@@ -366,7 +368,7 @@ In the `conditional_formats` area the conditional formats must be defined that a
 
 The type of conditional format needs to be defined with the `type` parameter. Currently only the types `2_color_scale`, `3_color_scale`, and `data_bar` are supported (existing `icon_set` rules continue to work). Other rule types without a nested `format` emit a warning and are ignored, and rules with their own cell `format` are rejected as errors. In addition, the formatting parameters corresponding to the selected type must be defined.
 
-Refer to the [XlsxWriter](https://xlsxwriter.readthedocs.io/working_with_conditional_formats.html) documentation for additional information which parameters can be defined for different conditional format types.
+Refer to the [XlsxWriter](https://xlsxwriter.readthedocs.io/working_with_conditional_formats.html) documentation for additional information which parameters can be defined for different conditional format types. `xlsxreport reference` also lists the parameters of the supported types, for example `xlsxreport reference min_type` or `xlsxreport reference data_bar`.
 
 Here is an example of a `conditional_formats` area that defines a 3-color scale conditional format called "intensity":
 
