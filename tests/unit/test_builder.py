@@ -44,22 +44,44 @@ class TestReportBuilderContextManager:
         assert not filepath.exists()
 
 
+class TestReportBuilderInit:
+    def test_non_xlsx_report_path_warns(self, tmp_path):
+        with pytest.warns(UserWarning, match=r"\.xlsx"):
+            ReportBuilder(tmp_path / "report.xls")
+
+
 class TestReportBuilderClose:
     def test_close_can_be_repeated_after_a_failure_but_not_after_the_file_was_written(self, tmp_path, table):
-        filepath = tmp_path / "missing" / "report.xlsx"
+        filepath = tmp_path / "output" / "report.xlsx"
+        filepath.parent.mkdir()
         builder = ReportBuilder(filepath)
         builder.add_table(table, "Tab 1")
         with pytest.raises(ValueError, match="has not been built"):
             builder.close()
         builder.build()
-        with pytest.raises(FileCreateError):
+        filepath.parent.rmdir()
+        with pytest.raises(FileCreateError) as excinfo:
             builder.close()
+        assert not any("open in Excel" in note for note in getattr(excinfo.value, "__notes__", ()))
         filepath.parent.mkdir()
         builder.close()
         assert openpyxl.load_workbook(filepath)["Tab 1"]["B3"].value == "b"
         assert builder.workbook is None
         with pytest.raises(ValueError, match="already been closed"):
             builder.close()
+
+    def test_close_adds_note_when_file_is_locked(self, tmp_path, table, monkeypatch):
+        builder = ReportBuilder(tmp_path / "report.xlsx")
+        builder.add_table(table, "Tab 1")
+        builder.build()
+
+        def raise_permission_error():
+            raise FileCreateError(PermissionError(13, "Permission denied"))
+
+        monkeypatch.setattr(builder.workbook, "close", raise_permission_error)
+        with pytest.raises(FileCreateError) as excinfo:
+            builder.close()
+        assert any("open in Excel" in note for note in excinfo.value.__notes__)
 
 
 class TestReportBuilderAfterBuild:
@@ -107,6 +129,13 @@ class TestReportBuilderTabNames:
 
 
 class TestReportBuilderBuild:
+    def test_build_raises_file_not_found_for_missing_directory_before_writing_tabs(self, tmp_path):
+        builder = ReportBuilder(tmp_path / "missing" / "report.xlsx")
+        builder.add_tab_writer(FailingWriter(), "Tab 1")
+        with pytest.raises(FileNotFoundError, match="Output directory does not exist"):
+            builder.build()
+        assert builder.workbook is None
+
     @pytest.mark.parametrize("add_writer", [ReportBuilder.add_tab_writer, ReportBuilder.add_toc_writer])
     def test_a_failing_tab_is_named_in_the_error_and_no_file_is_written(self, tmp_path, table, add_writer):
         filepath = tmp_path / "report.xlsx"
@@ -262,5 +291,20 @@ class TestRequireTableTemplate:
             "add_report_table": lambda: ReportBuilder(filepath).add_report_table(*arguments, "Tab 1"),
         }
         with pytest.raises(TypeError, match=r"TableTemplate\.load\(get_template_path\(.*table is the first"):
+            calls[function]()
+        assert not filepath.exists()
+
+    @pytest.mark.parametrize("function", ["write_report", "match_columns", "add_table", "add_report_table"])
+    def test_anything_but_a_dataframe_raises_type_error(self, tmp_path, function):
+        filepath = tmp_path / "report.xlsx"
+        template = TableTemplate(sections={"All": {"tag": "^C"}})
+        not_a_table = {"C1": [1, 2]}
+        calls = {
+            "write_report": lambda: xlsxreport.write_report(not_a_table, template, filepath),
+            "match_columns": lambda: xlsxreport.match_columns(not_a_table, template),
+            "add_table": lambda: ReportBuilder(filepath).add_table(not_a_table, "Tab 1"),
+            "add_report_table": lambda: ReportBuilder(filepath).add_report_table(not_a_table, template, "Tab 1"),
+        }
+        with pytest.raises(TypeError, match="pandas DataFrame"):
             calls[function]()
         assert not filepath.exists()

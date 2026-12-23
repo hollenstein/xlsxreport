@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+import errno
 import os
+import warnings
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 import pandas as pd
 import xlsxwriter  # type: ignore
+import xlsxwriter.exceptions  # type: ignore
 import xlsxwriter.worksheet  # type: ignore
 
 from xlsxreport.compiler import (
@@ -15,6 +19,7 @@ from xlsxreport.compiler import (
     explain_empty_report,
     match_columns,
     prepare_compiled_sections,
+    require_dataframe,
 )
 from xlsxreport.exceptions import TemplateError
 from xlsxreport.template import TableTemplate
@@ -55,10 +60,14 @@ def write_report(
         TemplateError: If no section of the template matches a column of the table. A
             template without sections is accepted if its setting
             `append_remaining_columns` is True.
-        TypeError: If `template` is not a `TableTemplate`, or if the table contains
-            unsupported values, non-string column names, or timezone-aware datetimes.
+        TypeError: If `table` is not a pandas `DataFrame`, if `template` is not a
+            `TableTemplate`, or if the table contains unsupported values, non-string
+            column names, or timezone-aware datetimes.
         ValueError: If `tab_name` is invalid, a section selects the same column name
             more than once, or the table contains content Excel cannot hold.
+        FileNotFoundError: If the parent directory of `path` does not exist.
+        xlsxwriter.exceptions.FileCreateError: If the file cannot be created, for
+            example because it is open in Excel.
     """
     table_match = match_columns(table, template)
     empty_report_reason = explain_empty_report(
@@ -153,6 +162,13 @@ class ReportBuilder:
         """
         self.workbook = None
         self.filepath = os.fspath(filepath)
+        if not self.filepath.lower().endswith(".xlsx"):
+            warnings.warn(
+                f"The report path {Path(self.filepath).as_posix()!r} does not end in "
+                "'.xlsx'. Excel may not open the file or recognize it as a workbook.",
+                UserWarning,
+                skip_file_prefixes=(os.path.dirname(__file__),),
+            )
         self._tab_descriptions = {}
         self._tab_names = []
         self._tab_writers = {}
@@ -178,11 +194,19 @@ class ReportBuilder:
 
         Raises:
             ValueError: If the report has already been built, also after `close()`.
+            FileNotFoundError: If the parent directory of `filepath` does not exist.
         """
         if self._report_built:
             raise ValueError(
                 "The report has already been built and cannot be built again. To write "
                 "another report, create a new ReportBuilder."
+            )
+        parent = Path(self.filepath).parent
+        if not parent.is_dir():
+            raise FileNotFoundError(
+                errno.ENOENT,
+                "Output directory does not exist. Create it first",
+                str(parent),
             )
 
         self.workbook = xlsxwriter.Workbook(self.filepath)
@@ -217,6 +241,8 @@ class ReportBuilder:
         Raises:
             ValueError: If the report has not been built yet.
             ValueError: If the report has already been closed.
+            xlsxwriter.exceptions.FileCreateError: If the file cannot be created, for
+                example because it is open in Excel.
         """
         if not self._report_built:
             raise ValueError(
@@ -227,7 +253,17 @@ class ReportBuilder:
                 "The report has already been closed, and its Excel file has been "
                 "written. There is no need to call close() again."
             )
-        self.workbook.close()
+        try:
+            self.workbook.close()
+        except xlsxwriter.exceptions.FileCreateError as error:
+            cause = error.args[0] if error.args else None
+            if isinstance(cause, PermissionError) and not Path(self.filepath).is_dir():
+                error.add_note(
+                    "The file may be open in Excel or write access may be denied. "
+                    "Close the file and call close() again (or call write_report() "
+                    "again)."
+                )
+            raise
         self.workbook = None
 
     def add_report_table(
@@ -264,11 +300,13 @@ class ReportBuilder:
             written to the Excel file tab.
 
         Raises:
-            TypeError: If `table_template` is not a `TableTemplate`.
+            TypeError: If `table` is not a pandas `DataFrame` or `table_template` is
+                not a `TableTemplate`.
             ValueError: If `tab_name` is invalid or already used.
             ValueError: If the report has already been built.
         """
         require_table_template(table_template)
+        require_dataframe(table)
         self.add_tab_writer(
             ReportTableWriter(table, table_template),
             tab_name,
@@ -317,6 +355,7 @@ class ReportBuilder:
             written to the Excel file tab.
 
         Raises:
+            TypeError: If `table` is not a pandas `DataFrame`.
             ValueError: If `tab_name` is invalid or already used.
             ValueError: If the report has already been built.
         """

@@ -662,6 +662,7 @@ def match_columns(table: pd.DataFrame, template: TableTemplate) -> TableMatch:
         ('Protein',)
     """
     require_table_template(template)
+    require_dataframe(table)
     _raise_template_errors(template)
     _check_column_names(table)
     # Numeric columns, because a section with `log2` rejects any other data type.
@@ -1480,6 +1481,25 @@ def _find_unused_keys(
         for name in section_template.get(parameter, {})
         if name not in selected_columns
     ]
+
+
+def require_dataframe(table: object) -> None:
+    """Raise a `TypeError` if `table` is not a pandas `DataFrame`.
+
+    Used by functions that take a table so that a wrong type fails immediately with a
+    clear message.
+
+    Args:
+        table: The object that was passed as the table.
+
+    Raises:
+        TypeError: If `table` is not a pandas `DataFrame`.
+    """
+    if not isinstance(table, pd.DataFrame):
+        raise TypeError(
+            f"The table must be a pandas DataFrame, not a {type(table).__name__}. "
+            "The table is the first argument."
+        )
 
 
 def _check_column_names(table: pd.DataFrame) -> None:

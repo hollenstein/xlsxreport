@@ -70,6 +70,10 @@
 - On Windows, wildcards (`*`), `~` and `%VAR%` in CLI arguments are no longer expanded by the program.
 
 ### Fixes
+- `write_report`, `match_columns`, `ReportBuilder.add_table` and `ReportBuilder.add_report_table` raise a `TypeError` immediately when `table` is not a pandas `DataFrame`.
+- Breaking: `ReportBuilder.build` (and `write_report`) raises a `FileNotFoundError` before processing any tab when the output directory does not exist. Before, a missing directory raised `xlsxwriter.exceptions.FileCreateError` only when the file was written.
+- `ReportBuilder` emits a `UserWarning` when the report path does not end in `.xlsx`.
+- When `ReportBuilder.close` fails with a `PermissionError` inside `xlsxwriter.exceptions.FileCreateError` (and the path is not a directory), it adds a note that the file may be open in Excel and that `close()` or `write_report()` can be called again.
 - `ReportBuilder.add_toc` now uses `"Table of contents"` as the heading instead of `"Table of content"`, and the tab no longer lists itself in the table of contents.
 - `ReportBuilder.add_table` now writes every column, including columns with an empty name or a name starting with a line break. Before, its tag `^.` skipped them.
 - `xlsxreport compile` and `xlsxreport inspect` keep a column of numbers as text if it has identifiers that a conversion would change: whole numbers with a leading zero (`007`), whole numbers with more than 15 digits, and digits, `E` or `e`, and digits (`2310009E13`) unless a value in the column has a decimal point or a signed exponent. Before, `007` was silently written as `7`, `1E5` as `100000`, and long numbers lost their last digits. In a large file, a column with numbers and text is now text in all rows. Before, some of its values could be written as numbers. `log2: true` fails for a column that is now text.
