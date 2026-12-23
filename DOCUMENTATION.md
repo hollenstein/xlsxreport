@@ -209,7 +209,7 @@ If True, the condition comparison string is removed from the columns, leaving on
 
 For additional optional parameters refer to the [common optional template section parameters](#5-common-optional-template-section-parameters).
 
-> _**NOTE:** Several optional parameters work slightly different in this `section` type The parameters `column_format` and `column_conditional_format` are used to apply formats and conditional formats to columns that contain a specific comparison type, for example "P-value" or "Ratio". The column names that are specified for these parameters therefore need to correspond to entries from the `columns` parameter. The `supheader` parameter has no effect, as the supheader is automatically generated from the column names and corresponds to the conditions that are compared._
+> _**NOTE:** Several optional parameters work slightly different in this `section` type The parameters `column_format`, `column_conditional_format` and `column_width` are used to apply formats, conditional formats and widths to columns that contain a specific comparison type, for example "P-value" or "Ratio". The column names that are specified for these parameters therefore need to correspond to entries from the `columns` parameter. The `supheader` parameter has no effect, as the supheader is automatically generated from the column names and corresponds to the conditions that are compared._
 
 
 #### How does the `comparison template section` work in practice?
@@ -283,8 +283,12 @@ Allows to specify additional formatting properties that are applied to the super
 Defines the column widths in pixels. The width is applied to all columns in the `section` and overwrites the default column width that is defined in the `settings` area of the table template.
   - Type: `float`
 
+- `column_width`<br>
+A mapping that specifies the widths of individual columns in the `section` in pixels, for example `{"Protein name": 200}`. The keys are column names, and the values are numbers. The column width overrides the `width` of the section; all other columns keep it. This parameter has the same name as the setting `column_width`, which is a single number and defines the default width of all columns in the table.
+  - Type: `mapping[string, float]`, each width at least `0`
+
 - `min_section_width`<br>
-Defines the minimum total width of the `section` in pixels, for example to make room for a long supheader above only a few columns. If the columns of the section are narrower in total, they are widened equally until the section has this width. Wider sections are not changed. Only the columns that are written in the section count, not duplicate columns that were removed because an earlier section contains them. In a `comparison template section`, the minimum applies to each comparison group separately.
+Defines the minimum total width of the `section` in pixels, for example to make room for a long supheader above only a few columns. If the columns of the section are narrower in total, they are widened in proportion to their widths until the section has this width. Wider sections are not changed. Only the columns that are written in the section count, not duplicate columns that were removed because an earlier section contains them. In a `comparison template section`, the minimum applies to each comparison group separately.
   - Type: `float`, at least `0`
 
 - `border`<br>
@@ -357,7 +361,7 @@ with xlsxreport.ReportBuilder("report.xlsx") as builder:
     template = builder.add_table(table, "Samples")
     template.formats["date"] = {"num_format": "yyyy-mm-dd"}
     template.sections["all_columns"]["column_format"] = {"Sampling date": "date"}
-    template.sections["all_columns"]["width"] = 100
+    template.sections["all_columns"]["column_width"] = {"Sampling date": 100}
 ```
 
 Do not add `columns` to `all_columns`: because it already has `tag`, adding `columns` turns it into a comparison section and drops the other columns.
@@ -401,7 +405,7 @@ Defines the header row height in pixels.
   - Default: `20`
 
 - `column_width`<br>
-Defines the default column widths in pixels. This parameter is overwritten by the `width` parameter specified in the `template sections`.
+Defines the default column widths in pixels. This parameter is overwritten by the `width` and `column_width` parameters specified in the `template sections`.
   - Type: `float`
   - Default: `64`
 

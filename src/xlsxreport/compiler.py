@@ -9,13 +9,17 @@ from collections.abc import Collection, Hashable, Iterable, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
 from difflib import get_close_matches
-from typing import Protocol, cast
+from typing import Any, Protocol, cast
 
 import numpy as np
 import pandas as pd
 
 from xlsxreport.exceptions import TemplateWarning
-from xlsxreport.schemas import DEFAULT_SETTINGS, SECTION_KIND_NAMES
+from xlsxreport.schemas import (
+    COLUMN_MAPPING_PARAMS,
+    DEFAULT_SETTINGS,
+    SECTION_KIND_NAMES,
+)
 from xlsxreport.template import SectionCategory, TableTemplate
 from xlsxreport.template.template import require_table_template
 from xlsxreport.validate import (
@@ -213,9 +217,9 @@ class SectionMatch:
         taken: Columns that the section selects but does not write, because an earlier
             section already writes them. Always empty if the setting
             `remove_duplicate_columns` is False.
-        unused_keys: Keys of `column_format` and `column_conditional_format` that are
-            not the name of a column that the section selects. Always empty for
-            standard and comparison sections.
+        unused_keys: Keys of `column_format`, `column_conditional_format` and
+            `column_width` that are not the name of a column that the section selects.
+            Always empty for standard and comparison sections.
     """
 
     name: str
@@ -513,20 +517,16 @@ class ComparisonSectionCompiler:
                 table.columns, section_template, comparison_group
             )
             selected_cols = list(column_tags)
-            col_formats = eval_comparison_group_format_names(
-                column_tags, section_template
-            )
-            col_conditionals = eval_comparison_group_conditional_format_names(
-                column_tags, section_template
-            )
             supheader = eval_comparison_group_supheader(
                 section_template, comparison_group
             )
 
             std_section_template = deepcopy(dict(section_template))
             std_section_template["columns"] = selected_cols
-            std_section_template["column_format"] = col_formats
-            std_section_template["column_conditional_format"] = col_conditionals
+            for parameter in COLUMN_MAPPING_PARAMS:
+                std_section_template[parameter] = eval_comparison_group_column_values(
+                    column_tags, section_template, parameter
+                )
             std_section_template["supheader"] = supheader
 
             compiled_section = self.std_compiler.compile(std_section_template, table)[0]
@@ -856,16 +856,23 @@ def remove_empty_compiled_sections(
 def widen_narrow_sections(compiled_sections: Iterable[CompiledSection]) -> None:
     """Widen the columns of table sections narrower than their `min_section_width`.
 
-    All columns of such a section get the same width, so that their total is the
-    minimum. Sections that are wide enough and sections without columns are not changed.
+    The columns of such a section keep their proportions, and their total is the
+    minimum. If they have no width in total, all get the same width. Sections that are
+    wide enough and sections without columns are not changed.
     """
     for section in compiled_sections:
         columns = section.data.columns
         total_width = sum(section.column_widths[col] for col in columns)
         if len(columns) == 0 or total_width >= section.min_section_width:
             continue
-        width = section.min_section_width / len(columns)
-        section.column_widths = dict.fromkeys(columns, width)
+        if total_width <= 0:
+            width = section.min_section_width / len(columns)
+            section.column_widths = dict.fromkeys(columns, width)
+            continue
+        section.column_widths = {
+            col: section.column_widths[col] * section.min_section_width / total_width
+            for col in columns
+        }
 
 
 def add_section_borders(compiled_sections: Iterable[CompiledSection]) -> None:
@@ -1136,49 +1143,26 @@ def eval_comparison_group_supheader(
     return supheader
 
 
-def eval_comparison_group_format_names(
-    column_tags: Mapping[str, str], section_template: Mapping
-) -> dict[str, str]:
-    """Returns format names for the columns of a comparison group.
+def eval_comparison_group_column_values(
+    column_tags: Mapping[str, str], section_template: Mapping, parameter: str
+) -> dict[str, Any]:
+    """Returns the values of a section parameter for the columns of a comparison group.
 
-    A column gets the format that the "column_format" of the `section_template` names
-    for its comparison type.
-
-    Args:
-        column_tags: A dictionary mapping column names to their comparison type, as
-            returned by `eval_comparison_group_column_tags`.
-        section_template: A dictionary with an optional "column_format" key containing
-            a dictionary with comparison types as keys and format names as values.
-
-    Returns:
-        A dictionary containing format names for the columns whose comparison type has
-        a format name.
-    """
-    format_names = section_template.get("column_format", {})
-    return {c: format_names[t] for c, t in column_tags.items() if t in format_names}
-
-
-def eval_comparison_group_conditional_format_names(
-    column_tags: Mapping[str, str], section_template: Mapping
-) -> dict[str, str]:
-    """Returns conditional format names for the columns of a comparison group.
-
-    A column gets the conditional format that the "column_conditional_format" of the
-    `section_template` names for its comparison type.
+    A column gets the value that the `parameter` of the `section_template` has for its
+    comparison type.
 
     Args:
         column_tags: A dictionary mapping column names to their comparison type, as
             returned by `eval_comparison_group_column_tags`.
-        section_template: A dictionary with an optional "column_conditional_format" key
-            containing a dictionary with comparison types as keys and conditional format
-            names as values.
+        section_template: A dictionary with an optional `parameter` key containing a
+            dictionary with comparison types as keys.
+        parameter: Name of the section parameter, for example `'column_format'`.
 
     Returns:
-        A dictionary containing conditional format names for the columns whose
-        comparison type has a conditional format name.
+        A dictionary with the values for the columns whose comparison type has a value.
     """
-    format_names = section_template.get("column_conditional_format", {})
-    return {c: format_names[t] for c, t in column_tags.items() if t in format_names}
+    values = section_template.get(parameter, {})
+    return {c: values[t] for c, t in column_tags.items() if t in values}
 
 
 def eval_tag_sample_headers(
@@ -1307,17 +1291,18 @@ def eval_column_widths(
 
     Args:
         columns: A list of column names.
-        section_template: A dictionary containing the column widths for columns.
-        default_width: The default column width to use if no column width is specified
-            in the `section_template`.
+        section_template: A dictionary with an optional "column_width" key containing
+            the widths of individual columns, and an optional "width" key containing the
+            width of all other columns.
+        default_width: The width of the columns for which the `section_template` has no
+            width.
 
     Returns:
         A dictionary containing column widths for each column.
     """
-    column_widths = {}
-    for col in columns:
-        column_widths[col] = section_template.get("width", default_width)
-    return column_widths
+    section_width = section_template.get("width", default_width)
+    column_widths = section_template.get("column_width", {})
+    return {col: column_widths.get(col, section_width) for col in columns}
 
 
 def eval_header_formats(
@@ -1536,7 +1521,7 @@ def _find_unmatched_columns(
 def _find_unused_keys(
     selected_columns: Collection[str], section: TemplateSection
 ) -> list[UnusedKey]:
-    """Return the format keys of a tag or label tag section that name no column of it.
+    """Return the keys of a tag or label tag section that name no column of it.
 
     The keys of other kinds of sections can be checked without a table.
     """
@@ -1545,7 +1530,7 @@ def _find_unused_keys(
     section_template = section.to_dict()
     return [
         UnusedKey(parameter, name)
-        for parameter in ("column_format", "column_conditional_format")
+        for parameter in COLUMN_MAPPING_PARAMS
         for name in section_template.get(parameter, {})
         if name not in selected_columns
     ]

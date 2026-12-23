@@ -86,8 +86,9 @@ false if they are not written
       matched      list of the columns that the section writes
       unmatched    list of the columns or labels not in the table
       taken        list of the columns that an earlier section already writes
-      unused_keys  list of the column names in "column_format" and \
-"column_conditional_format" that are not in a tag or label tag section
+      unused_keys  list of the column names in "column_format", \
+"column_conditional_format" and "column_width" that are not in a tag or label \
+tag section
 
     Each object in "matched" has the keys "name", the column name in the table, \
 "header", the header in the report, and "supheader", the supheader above it or \

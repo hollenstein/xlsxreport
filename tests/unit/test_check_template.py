@@ -88,6 +88,16 @@ class TestCheckTemplate:
                 "min value is 0",
             ),
             (
+                {"sections": {"A": {"columns": ["a"], "column_width": 90}}},
+                ("sections", "A", "column_width"),
+                "must be of dict type",
+            ),
+            (
+                {"sections": {"A": {"columns": ["a"], "column_width": {"a": -1}}}},
+                ("sections", "A", "column_width", "a"),
+                "min value is 0",
+            ),
+            (
                 {"sections": {"A": {"columns": ["a"], "log2": True}}},
                 ("sections", "A", "log2"),
                 "not allowed in a standard section",
@@ -314,6 +324,11 @@ class TestCheckTemplate:
                 },
                 ("sections", "A", "column_conditional_format", "P a vs b"),
                 "not in the 'columns'",
+            ),
+            (
+                {"sections": {"A": {"columns": ["Name"], "column_width": {"Nam": 90}}}},
+                ("sections", "A", "column_width", "Nam"),
+                "Did you mean 'Name'?",
             ),
             (
                 {"formats": {"bad": {"bold": "no", "align": None}}},

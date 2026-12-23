@@ -330,12 +330,12 @@ class ReportBuilder:
         The table is written with a simple template that has no number formats, so
         Excel shows dates as plain numbers, such as 46023 for 2026-01-01. To show
         them as dates, add a format with a date `num_format` to the returned template
-        and widen the section before the report is built, for example:
+        and widen the column before the report is built, for example:
         `template.formats['date'] = {'num_format': 'yyyy-mm-dd'}`,
         `template.sections['all_columns']['column_format'] = {'Date': 'date'}`, and
-        `template.sections['all_columns']['width'] = 100`. Do not add `'columns'` to
-        `'all_columns'`: because it already has `'tag'`, adding `'columns'` turns it
-        into a comparison section and drops the other columns.
+        `template.sections['all_columns']['column_width'] = {'Date': 100}`. Do not add
+        `'columns'` to `'all_columns'`: because it already has `'tag'`, adding
+        `'columns'` turns it into a comparison section and drops the other columns.
 
         The table is not copied either, but used when the report is built, so changes
         made to it before that take effect.

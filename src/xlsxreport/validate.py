@@ -40,6 +40,7 @@ from xlsxwriter.format import Format  # type: ignore
 from xlsxreport.appdir import read_template_text
 from xlsxreport.exceptions import TemplateError, TemplateWarning
 from xlsxreport.schemas import (
+    COLUMN_MAPPING_PARAMS,
     CONDITIONAL_FORMAT_SCALE_TYPES,
     DEPRECATED_SETTINGS,
     FORMAT_PROPERTIES,
@@ -741,7 +742,7 @@ def _section_options_without_effect(sections: Mapping) -> list[TemplateIssue]:
     """Warn about section parameters that never have an effect in their section.
 
     The columns of tag and label tag sections are only known with a table, so
-    `match_columns` reports the format keys that they don't use.
+    `match_columns` reports the keys that they don't use.
     """
     issues: list[TemplateIssue] = []
     for name, section in sections.items():
@@ -763,11 +764,11 @@ def _section_options_without_effect(sections: Mapping) -> list[TemplateIssue]:
             SectionCategory.COMPARISON,
         ) or not isinstance(columns, list | tuple):
             continue
-        for param in ("column_format", "column_conditional_format"):
-            column_formats = section.get(param)
-            if not isinstance(column_formats, Mapping):
+        for param in COLUMN_MAPPING_PARAMS:
+            column_values = section.get(param)
+            if not isinstance(column_values, Mapping):
                 continue
-            for column in column_formats:
+            for column in column_values:
                 if column not in columns:
                     issues.append(
                         TemplateIssue(

@@ -793,15 +793,32 @@ class TestPrepareCompiledSections:
             ({"tag": "^P", "min_section_width": 150}, [[75, 75]]),
             ({"tag": "^P", "labels": ["a vs b"], "min_section_width": 150}, [[150]]),
             ({"tag": " vs ", "columns": ["P", "Q"], "min_section_width": 90}, [[50, 50], [90]]),
+            ({"tag": "", "column_width": {"P a vs b": 100}, "min_section_width": 400}, [[200, 100, 100]]),
+            ({"tag": "^[PQ]", "width": 0, "min_section_width": 150}, [[50, 50, 50]]),
         ],
     )
-    def test_min_section_width_widens_the_remaining_columns_of_narrow_sections(self, section, expected):
+    def test_min_section_width_widens_the_remaining_columns_in_proportion(self, section, expected):
         template = TableTemplate(
             sections={"First": {"columns": ["Earlier"]}, "S": section}, settings={"column_width": 50}
         )
         table = pd.DataFrame(columns=["Earlier", "P a vs b", "Q a vs b", "P a vs c"])
         compiled_sections = compiler.prepare_compiled_sections(template, table)
         assert [list(s.column_widths.values()) for s in compiled_sections] == [[50], *expected]
+
+    @pytest.mark.parametrize(
+        "section, expected",
+        [
+            ({"columns": ["P a vs b", "Q a vs b"], "column_width": {"Q a vs b": 0}}, [[70, 0]]),
+            ({"tag": "a vs b", "column_width": {"Q a vs b": 90}}, [[70, 90]]),
+            ({"tag": "^P", "labels": ["a vs b", "a vs c"], "column_width": {"P a vs c": 90}}, [[70, 90]]),
+            ({"tag": " vs ", "columns": ["P", "Q"], "column_width": {"P": 90}}, [[90, 70], [90]]),
+        ],
+    )
+    def test_column_width_overrides_the_section_width(self, section, expected):
+        template = TableTemplate(sections={"S": {**section, "width": 70}})
+        table = pd.DataFrame(columns=["P a vs b", "Q a vs b", "P a vs c"])
+        compiled_sections = compiler.prepare_compiled_sections(template, table)
+        assert [list(s.column_widths.values()) for s in compiled_sections] == expected
 
     @pytest.mark.parametrize(
         "border, remove_duplicates, earlier_columns, expected_borders",
@@ -1098,14 +1115,21 @@ class TestMatchColumns:
     @pytest.mark.parametrize(
         "selection, expected",
         [
-            ({"tag": "^Int"}, [("column_format", "B"), ("column_conditional_format", "Int C")]),
-            ({"tag": "^Int", "labels": ["A"]}, [("column_format", "B"), ("column_conditional_format", "Int C")]),
-            ({"columns": ["Int A", "B", "Int C"]}, []),
+            ({"tag": "^Int"}, [("column_format", "B"), ("column_conditional_format", "Int C"), ("column_width", "D")]),
+            (
+                {"tag": "^Int", "labels": ["A"]},
+                [("column_format", "B"), ("column_conditional_format", "Int C"), ("column_width", "D")],
+            ),
+            ({"columns": ["Int A", "B", "Int C", "D"]}, []),
         ],
     )
     def test_unused_keys_are_listed_for_tag_and_label_tag_sections(self, selection, expected):
-        formats = {"column_format": {"Int A": "x", "B": "x"}, "column_conditional_format": {"Int C": "y"}}
-        template = TableTemplate(sections={"S": {**selection, **formats}})
+        parameters = {
+            "column_format": {"Int A": "x", "B": "x"},
+            "column_conditional_format": {"Int C": "y"},
+            "column_width": {"D": 90},
+        }
+        template = TableTemplate(sections={"S": {**selection, **parameters}})
         match = compiler.match_columns(pd.DataFrame(columns=["Int A", "B"]), template)
         assert [(key.parameter, key.name) for key in match.sections[0].unused_keys] == expected
 

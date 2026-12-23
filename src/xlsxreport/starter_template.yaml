@@ -18,6 +18,8 @@ sections:
   #   column_conditional_format:
   #     "Score": "data_bar"
   #   width: 80
+  #   column_width:
+  #     "Name": 200
 
   ## Tag section: selects columns whose names match a regular expression.
   # measurements:

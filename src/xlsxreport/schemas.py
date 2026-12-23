@@ -624,8 +624,8 @@ SETTINGS_SCHEMA: dict[str, dict[str, Any]] = {
         "default": 64,
         "meta": {
             "description": (
-                "Default width of each column in pixels. The section parameter 'width' "
-                "overrides it."
+                "Default width of each column in pixels. The section parameters "
+                "'width' and 'column_width' override it."
             )
         },
     },
@@ -695,6 +695,14 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 }
 
 DEPRECATED_SETTINGS: tuple[str, ...] = ("evaluate_log2_transformation",)
+
+# Section parameters that map column names, or the comparison types of a comparison
+# section, to a value for the column.
+COLUMN_MAPPING_PARAMS: tuple[str, ...] = (
+    "column_format",
+    "column_conditional_format",
+    "column_width",
+)
 
 
 OPTIONAL_SECTION_PARAMS: dict[str, dict] = {
@@ -774,13 +782,24 @@ OPTIONAL_SECTION_PARAMS: dict[str, dict] = {
             )
         },
     },
+    "column_width": {
+        "type": "dict",
+        "valuesrules": {"type": "float", "min": 0},
+        "meta": {
+            "description": (
+                "Widths of individual columns in pixels, as column names with numbers. "
+                "Overrides 'width'. In a comparison section, use the entries of "
+                "'columns' instead of column names."
+            )
+        },
+    },
     "min_section_width": {
         "type": "float",
         "min": 0,
         "meta": {
             "description": (
                 "Minimum total width of the section in pixels. The columns of a "
-                "narrower section are all set to the same, larger width. In a "
+                "narrower section are widened in proportion to their widths. In a "
                 "comparison section, it applies to each comparison group."
             )
         },
