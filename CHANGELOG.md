@@ -36,6 +36,7 @@
 - The section parameter `column_width` sets the widths of individual columns in pixels, for example `column_width: {"Protein name": 200}`, and overrides `width`. In a comparison section, its keys are the entries of `columns`, as for `column_format`.
 
 ### Changed
+- xlsxreport requires xlsxwriter 3.2.5 or newer, up from 3.1.2. Older versions accept invalid color names and write a wrong color, and 3.2.4 cannot be imported.
 - The warnings about undefined format names and about no matching template section are now `TemplateWarning`s. They are still `UserWarning`s, so existing warning filters keep working. A template without sections no longer gives the warning if it has `append_remaining_columns: true`.
 - `xlsxreport validate` exits with 1 when the template has errors, for example a YAML syntax error. Before, it exited with 0. Scripts that check the exit code should be reviewed.
 - `xlsxreport validate` no longer reports the expected main sections as missing, nor the formats and settings that are not used or not given. These notes were informational and made valid templates look wrong.
