@@ -66,20 +66,30 @@ warnings.
 
     The object "table_match" has the keys:
 
-      sections        list with one object per template section
-      unused_columns  list of the table columns that no section writes
-      warnings        list of warnings about the fit, as text
+      sections                 list with one object per template section
+      unused_columns           list of the table columns that no section writes
+      unused_columns_appended  true if they are appended as hidden columns, \
+false if they are not written
+      warnings                 list of warnings about the fit, as text
 
     Each object in "sections" has the keys:
 
-      name       name of the section
-      matched    list of the columns that the section writes
-      unmatched  list of the columns or labels not in the table
+      name         name of the section
+      kind         kind of the section, for example "tag section"
+      matched      list of the columns that the section writes
+      unmatched    list of the columns or labels not in the table
+      taken        list of the columns that an earlier section already writes
+      unused_keys  list of the column names in "column_format" and \
+"column_conditional_format" that are not in a tag or label tag section
 
     Each object in "matched" has the keys "name", the column name in the table, \
-and "header", the header in the report. Each object in "unmatched" has the keys \
-"name", the name in the template, and "similar_columns", a list of table columns \
-with a similar name.
+"header", the header in the report, and "supheader", the supheader above it or \
+an empty text. Each object in "unmatched" has the keys "name", the name in the \
+template, "similar_columns", a list of table columns with a similar name, and \
+"comparison", the comparison that lacks the column or an empty text. Each object \
+in "taken" has the keys "name", the column name in the table, and "section", the \
+name of the earlier section. Each object in "unused_keys" has the keys \
+"parameter", the name of the section parameter, and "name", the column name.
 
     Args:
         template: Path or filename of the YAML formatting template file.
@@ -142,6 +152,7 @@ def _echo_json_result(
         match_data = {
             "sections": table_match.sections,
             "unused_columns": table_match.unused_columns,
+            "unused_columns_appended": table_match.unused_columns_appended,
             "warnings": match_warnings,
         }
     echo_json({"issues": issues, "table_match": match_data})
@@ -174,7 +185,8 @@ def _echo_table_match(
         for column in section.unmatched:
             similar = ", ".join(repr(name) for name in column.similar_columns)
             suggestion = f" (did you mean {similar}?)" if similar else ""
-            echo(f"  Not in the table: {column.name}{suggestion}")
+            comparison = f" ({column.comparison})" if column.comparison else ""
+            echo(f"  Not in the table: {column.name}{comparison}{suggestion}")
     unused_columns = table_match.unused_columns
     echo(f"Not in any section: {format_count(len(unused_columns), 'table column')}")
     for name in unused_columns:

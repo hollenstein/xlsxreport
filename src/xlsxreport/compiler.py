@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from xlsxreport.exceptions import TemplateWarning
-from xlsxreport.schemas import DEFAULT_SETTINGS
+from xlsxreport.schemas import DEFAULT_SETTINGS, SECTION_KIND_NAMES
 from xlsxreport.template import SectionCategory, TableTemplate
 from xlsxreport.template.template import require_table_template
 from xlsxreport.validate import (
@@ -26,13 +26,22 @@ from xlsxreport.validate import (
     undefined_format_names,
 )
 
-__all__ = ["MatchedColumn", "SectionMatch", "TableMatch", "UnmatchedColumn"]
+__all__ = [
+    "MatchedColumn",
+    "SectionMatch",
+    "TableMatch",
+    "TakenColumn",
+    "UnmatchedColumn",
+    "UnusedKey",
+]
 
 BORDER_TYPE: int = 2  # 2 = thick line, see xlsxwriter.format.Format().set_border()
 DEFAULT_FORMAT = {"num_format": "General"}
 REMAINING_COL_FORMAT = {"num_format": "General"}
 NAN_REPLACEMENT_SYMBOL = ""
 WHITESPACE_CHARS = " ."
+# High enough that "Protein name" is not suggested for "Protein Length".
+SIMILAR_COLUMN_CUTOFF = 0.75
 
 
 class AbstractTableTemplate(Protocol):
@@ -81,6 +90,8 @@ class CompiledSection:
     narrower than `min_section_width` (in pixels), `prepare_compiled_sections` widens
     them. `template_section` is the name of the template section that the section was
     compiled from, or None for the section with the remaining columns.
+    `removed_columns` maps each column that `prune_compiled_sections` removed to the
+    `template_section` of the earlier section that keeps the column.
     """
 
     data: pd.DataFrame
@@ -96,6 +107,7 @@ class CompiledSection:
     border: bool = False
     min_section_width: float = 0
     template_section: str | None = None
+    removed_columns: dict[str, str | None] = field(default_factory=dict)
 
     def __post_init__(self):
         nan_columns = self.data.columns[self.data.isnull().any()].tolist()
@@ -130,10 +142,13 @@ class MatchedColumn:
     Attributes:
         name: Name of the column in the table.
         header: Header of the column in the report.
+        supheader: Supheader above the column in the report. Empty if none is written,
+            for example because the setting `write_supheader` is False.
     """
 
     name: str
     header: str
+    supheader: str = ""
 
 
 @dataclass(frozen=True)
@@ -145,43 +160,158 @@ class UnmatchedColumn:
         similar_columns: Table columns with a similar name, the most similar first.
             Always empty for label tag and comparison sections, because their entries
             are only parts of column names.
+        comparison: Name of the comparison that lacks the column, as it is written in
+            the table. Empty if the table has no comparison for the section, and for
+            other kinds of sections.
     """
 
     name: str
     similar_columns: tuple[str, ...] = ()
+    comparison: str = ""
+
+
+@dataclass(frozen=True)
+class TakenColumn:
+    """Column that a template section leaves out because an earlier one writes it.
+
+    Attributes:
+        name: Name of the column in the table.
+        section: Name of the earlier section that writes the column.
+    """
+
+    name: str
+    section: str
+
+
+@dataclass(frozen=True)
+class UnusedKey:
+    """Column name in a parameter of a template section that has no effect.
+
+    Attributes:
+        parameter: Name of the section parameter, for example `'column_format'`.
+        name: Key of the parameter that is not the name of a column of the section.
+    """
+
+    parameter: str
+    name: str
 
 
 @dataclass(frozen=True)
 class SectionMatch:
     """Description of how one template section matches the columns of a table.
 
+    `print()` shows the match as readable text, and so does a notebook.
+
     Attributes:
         name: Name of the template section.
+        kind: Kind of the section, either `'standard section'`, `'tag section'`,
+            `'label tag section'` or `'comparison section'`.
         matched: Columns that the section writes, in the order of the report. The
             columns of all groups of a comparison section are listed together.
-        unmatched: Entries of the section for which the table has no column. A column
-            that is left out because an earlier section already writes it is neither in
-            `matched` nor in `unmatched`.
+        unmatched: Entries of the section for which the table has no column. A
+            comparison section has one entry for each comparison that lacks a column.
+        taken: Columns that the section selects but does not write, because an earlier
+            section already writes them. Always empty if the setting
+            `remove_duplicate_columns` is False.
+        unused_keys: Keys of `column_format` and `column_conditional_format` that are
+            not the name of a column that the section selects. Always empty for
+            standard and comparison sections.
     """
 
     name: str
+    kind: str
     matched: tuple[MatchedColumn, ...]
     unmatched: tuple[UnmatchedColumn, ...]
+    taken: tuple[TakenColumn, ...]
+    unused_keys: tuple[UnusedKey, ...]
+
+    def __str__(self) -> str:
+        noun = "column" if len(self.matched) == 1 else "columns"
+        title = f"Section {self.name} ({self.kind}): {len(self.matched)} {noun}"
+        is_tag_section = self.kind == SECTION_KIND_NAMES[SectionCategory.TAG]
+        if is_tag_section and not self.matched and not self.taken:
+            title += " (no column matches the tag)"
+        lines = [title]
+        for column in self.matched:
+            supheader = f", supheader {column.supheader!r}" if column.supheader else ""
+            lines.append(f"  {column.name} -> {column.header}{supheader}")
+        for column in self.unmatched:
+            details = ""
+            if column.comparison:
+                details = f" (comparison {column.comparison!r})"
+            elif column.similar_columns:
+                similar = ", ".join(repr(name) for name in column.similar_columns)
+                details = f" (did you mean {similar}?)"
+            lines.append(f"  Not in the table: {column.name}{details}")
+        for column in self.taken:
+            lines.append(f"  Already in section {column.section}: {column.name}")
+        for key in self.unused_keys:
+            lines.append(
+                f"  No effect: {key.parameter} of {key.name!r}, which is not a column "
+                "of the section"
+            )
+        return "\n".join(lines)
+
+    def _repr_pretty_(self, printer, cycle: bool) -> None:
+        """Show the readable text in IPython and Jupyter notebooks."""
+        printer.text(str(self))
 
 
 @dataclass(frozen=True)
 class TableMatch:
     """Description of how a template matches the columns of a table.
 
+    `print()` shows the match as readable text, and so does a notebook.
+
     Attributes:
         sections: One entry for each template section, in the order of the template.
         unused_columns: Table columns that no template section writes, in the order of
-            the table. They are also listed if the setting `append_remaining_columns`
-            adds them to the report.
+            the table.
+        unused_columns_appended: True if the unused columns are added to the end of the
+            report as hidden columns, because the setting `append_remaining_columns` is
+            True. Otherwise, they are not written.
     """
 
     sections: tuple[SectionMatch, ...]
     unused_columns: tuple[str, ...]
+    unused_columns_appended: bool
+
+    def section(self, name: str) -> SectionMatch:
+        """Return the match of the template section with the given name.
+
+        Args:
+            name: Name of the template section.
+
+        Returns:
+            The entry of `sections` for this section.
+
+        Raises:
+            KeyError: If the template has no section with this name.
+        """
+        for section in self.sections:
+            if section.name == name:
+                return section
+        names = _join_names([section.name for section in self.sections])
+        raise KeyError(
+            f"The template has no section {name!r}. Its sections are: {names or 'none'}"
+        )
+
+    def __str__(self) -> str:
+        count = len(self.unused_columns)
+        noun = "column" if count == 1 else "columns"
+        unused = f"Not in any section: {count} table {noun}"
+        if self.unused_columns:
+            usage = (
+                "appended as hidden columns"
+                if self.unused_columns_appended
+                else "not written"
+            )
+            unused += f", {usage}: {_join_names(self.unused_columns)}"
+        return "\n".join([*(str(section) for section in self.sections), unused])
+
+    def _repr_pretty_(self, printer, cycle: bool) -> None:
+        """Show the readable text in IPython and Jupyter notebooks."""
+        printer.text(str(self))
 
 
 class StandardSectionCompiler:
@@ -443,7 +573,9 @@ def prepare_compiled_sections(
     _check_column_names(table)
     _warn_unwritten_index(table)
     _warn_undefined_formats(table_template)
-    compiled_sections = _compile_written_sections(table_template, table)
+    compiled_sections = remove_empty_compiled_sections(
+        _compile_written_sections(table_template, table)
+    )
     if all(section.template_section is None for section in compiled_sections):
         section_count = len(table_template.sections)
         if section_count == 0:
@@ -478,8 +610,10 @@ def match_columns(table: pd.DataFrame, template: TableTemplate) -> TableMatch:
         template: The template with the sections to match.
 
     Returns:
-        The matched columns with their headers in the report and the unmatched entries
-        of each template section, and the table columns that no template section writes.
+        The columns that each template section writes, with their headers in the report,
+        and the reason for each column that is missing: it is not in the table, or an
+        earlier section already writes it. Also contains the table columns that no
+        template section writes. Print the result to read it as text.
 
     Raises:
         TemplateError: If the template has errors. The message lists all of them.
@@ -495,8 +629,12 @@ def match_columns(table: pd.DataFrame, template: TableTemplate) -> TableMatch:
         ... )
         >>> table = pd.DataFrame(columns=["Protein", "Intensity A"])
         >>> match = xlsxreport.match_columns(table, template)
-        >>> match.sections[0].matched
-        (MatchedColumn(name='Intensity A', header='A'),)
+        >>> print(match)
+        Section Intensities (tag section): 1 column
+          Intensity A -> A
+        Not in any section: 1 table column, not written: 'Protein'
+        >>> match.section("Intensities").matched
+        (MatchedColumn(name='Intensity A', header='A', supheader=''),)
         >>> match.unused_columns
         ('Protein',)
     """
@@ -506,23 +644,42 @@ def match_columns(table: pd.DataFrame, template: TableTemplate) -> TableMatch:
     # Numeric columns, because a section with `log2` rejects any other data type.
     header_table = pd.DataFrame(columns=table.columns, dtype=float)
     matched: dict[str, list[MatchedColumn]] = {name: [] for name in template.sections}
+    taken: dict[str, list[TakenColumn]] = {name: [] for name in template.sections}
     for section in _compile_written_sections(template, header_table):
-        if section.template_section is not None:
-            matched[section.template_section].extend(
-                MatchedColumn(column, section.headers[column])
-                for column in section.data.columns
-            )
+        name = section.template_section
+        if name is None:
+            continue
+        supheader = section.supheader if template.settings["write_supheader"] else ""
+        matched[name].extend(
+            MatchedColumn(column, section.headers[column], supheader)
+            for column in section.data.columns
+        )
+        # Two groups of one comparison section can select the same column.
+        taken[name].extend(
+            TakenColumn(column, owner)
+            for column, owner in section.removed_columns.items()
+            if owner is not None and owner != name
+        )
     used_columns = {column.name for columns in matched.values() for column in columns}
     return TableMatch(
         sections=tuple(
             SectionMatch(
                 name=name,
+                kind=SECTION_KIND_NAMES[section.category],
                 matched=tuple(matched[name]),
                 unmatched=tuple(_find_unmatched_columns(table.columns, section)),
+                taken=tuple(dict.fromkeys(taken[name])),
+                unused_keys=tuple(
+                    _find_unused_keys(
+                        {column.name for column in (*matched[name], *taken[name])},
+                        section,
+                    )
+                ),
             )
             for name, section in template.sections.items()
         ),
         unused_columns=tuple(c for c in table.columns if c not in used_columns),
+        unused_columns_appended=bool(template.settings["append_remaining_columns"]),
     )
 
 
@@ -587,10 +744,13 @@ def compile_remaining_column_section(
 
 
 def prune_compiled_sections(compiled_sections: Iterable[CompiledSection]) -> None:
-    """Remove duplicate columns from table sections, keeping the first occurrence."""
-    observed_columns: set = set()
+    """Remove duplicate columns from table sections, keeping the first occurrence.
+
+    The `removed_columns` of a section record which earlier section keeps each column.
+    """
+    owners: dict[str, str | None] = {}
     for section in compiled_sections:
-        to_remove = [col for col in section.data.columns if col in observed_columns]
+        to_remove = [col for col in section.data.columns if col in owners]
         section.data = section.data.drop(columns=to_remove)
         for col in to_remove:
             del section.column_formats[col]
@@ -598,7 +758,8 @@ def prune_compiled_sections(compiled_sections: Iterable[CompiledSection]) -> Non
             del section.column_widths[col]
             del section.headers[col]
             del section.header_formats[col]
-        observed_columns.update(section.data.columns)
+            section.removed_columns[col] = owners[col]
+        owners.update(dict.fromkeys(section.data.columns, section.template_section))
 
 
 def remove_empty_compiled_sections(
@@ -1157,7 +1318,7 @@ def _compile_written_sections(
     """Compile the sections with the columns that are written to the report.
 
     Adds the section with the remaining columns and removes duplicate columns, both if
-    the settings say so, and then removes the sections without columns.
+    the settings say so. Sections without columns are kept.
     """
     compiled_sections = compile_sections(table_template, table)
     if table_template.settings["append_remaining_columns"]:
@@ -1167,7 +1328,7 @@ def _compile_written_sections(
         compiled_sections.append(remaining_section)
     if table_template.settings["remove_duplicate_columns"]:
         prune_compiled_sections(compiled_sections)
-    return remove_empty_compiled_sections(compiled_sections)
+    return compiled_sections
 
 
 def _find_unmatched_columns(
@@ -1178,7 +1339,10 @@ def _find_unmatched_columns(
     if section.category == SectionCategory.STANDARD:
         found = set(eval_standard_section_columns(columns, section_template))
         return [
-            UnmatchedColumn(name, tuple(get_close_matches(name, columns)))
+            UnmatchedColumn(
+                name,
+                tuple(get_close_matches(name, columns, cutoff=SIMILAR_COLUMN_CUTOFF)),
+            )
             for name in dict.fromkeys(section_template["columns"])
             if name not in found
         ]
@@ -1191,18 +1355,46 @@ def _find_unmatched_columns(
             )
         ]
     if section.category == SectionCategory.COMPARISON:
-        found = set()
+        entries = dict.fromkeys(section_template["columns"])
+        found_by_group: dict[str, set[str]] = {}
+        seen_columns: set[str] = set()
         for group in eval_comparison_groups(columns, section_template):
             column_tags = eval_comparison_group_column_tags(
                 columns, section_template, group
             )
-            found.update(column_tags.values())
+            # An entry that is part of another one, such as "P-value" and "Adjusted
+            # P-value", also gives wrong group names. These have no columns, or only
+            # columns of an earlier group.
+            if not seen_columns.issuperset(column_tags):
+                found_by_group[group] = set(column_tags.values())
+                seen_columns.update(column_tags)
+        if not found_by_group:
+            return [UnmatchedColumn(name) for name in entries]
         return [
-            UnmatchedColumn(name)
-            for name in dict.fromkeys(section_template["columns"])
+            UnmatchedColumn(name, comparison=group)
+            for group, found in found_by_group.items()
+            for name in entries
             if name not in found
         ]
     return []
+
+
+def _find_unused_keys(
+    selected_columns: Collection[str], section: TemplateSection
+) -> list[UnusedKey]:
+    """Return the format keys of a tag or label tag section that name no column of it.
+
+    The keys of other kinds of sections can be checked without a table.
+    """
+    if section.category not in (SectionCategory.TAG, SectionCategory.LABEL_TAG):
+        return []
+    section_template = section.to_dict()
+    return [
+        UnusedKey(parameter, name)
+        for parameter in ("column_format", "column_conditional_format")
+        for name in section_template.get(parameter, {})
+        if name not in selected_columns
+    ]
 
 
 def _check_column_names(table: pd.DataFrame) -> None:

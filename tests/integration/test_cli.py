@@ -391,7 +391,8 @@ class TestValidateCommandWithTable:
         path.write_text(
             "sections:\n"
             "  ids: {columns: [Protein ID, Protein IDs, Unknown]}\n"
-            "  values: {tag: ^Intensity, remove_tag: true}\n"
+            "  values: {tag: ^Intensity |^Protein, remove_tag: true, column_format: {A: int}}\n"
+            "formats: {int: {num_format: '0'}}\n"
             "groups: {}\n",
             encoding="utf-8",
         )
@@ -417,15 +418,26 @@ class TestValidateCommandWithTable:
             "sections": [
                 {
                     "name": "ids",
-                    "matched": [{"name": "Protein ID", "header": "Protein ID"}],
+                    "kind": "standard section",
+                    "matched": [{"name": "Protein ID", "header": "Protein ID", "supheader": ""}],
                     "unmatched": [
-                        {"name": "Protein IDs", "similar_columns": ["Protein ID"]},
-                        {"name": "Unknown", "similar_columns": []},
+                        {"name": "Protein IDs", "similar_columns": ["Protein ID"], "comparison": ""},
+                        {"name": "Unknown", "similar_columns": [], "comparison": ""},
                     ],
+                    "taken": [],
+                    "unused_keys": [],
                 },
-                {"name": "values", "matched": [{"name": "Intensity A", "header": "A"}], "unmatched": []},
+                {
+                    "name": "values",
+                    "kind": "tag section",
+                    "matched": [{"name": "Intensity A", "header": "A", "supheader": ""}],
+                    "unmatched": [],
+                    "taken": [{"name": "Protein ID", "section": "ids"}],
+                    "unused_keys": [{"parameter": "column_format", "name": "A"}],
+                },
             ],
             "unused_columns": ["Extra"],
+            "unused_columns_appended": False,
             "warnings": [],
         }
 

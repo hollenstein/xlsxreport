@@ -16,7 +16,14 @@ PUBLIC_NAMES = {
         "write_report",
     },
     "xlsxreport.appdir": {"TemplateFile"},
-    "xlsxreport.compiler": {"MatchedColumn", "SectionMatch", "TableMatch", "UnmatchedColumn"},
+    "xlsxreport.compiler": {
+        "MatchedColumn",
+        "SectionMatch",
+        "TableMatch",
+        "TakenColumn",
+        "UnmatchedColumn",
+        "UnusedKey",
+    },
     "xlsxreport.exceptions": {"TemplateError", "TemplateWarning", "XlsxReportError"},
     "xlsxreport.reference": {"TemplateParameter"},
     "xlsxreport.template": {
