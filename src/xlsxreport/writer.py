@@ -15,7 +15,7 @@ import xlsxwriter.worksheet  # type: ignore
 from xlsxwriter.utility import xl_col_to_name, xl_rowcol_to_cell  # type: ignore
 
 from xlsxreport.exceptions import TemplateWarning
-from xlsxreport.schemas import DEFAULT_SETTINGS
+from xlsxreport.schemas import DEFAULT_SETTINGS, SUPPORTED_CONDITIONAL_FORMAT_TYPES
 
 EXCEL_MAX_ROWS = 1_048_576
 EXCEL_MAX_COLUMNS = 16_384
@@ -192,7 +192,8 @@ class SectionWriter:
                 column_options=column_options,
             )
         if section.section_conditional_format and num_values > 0:
-            worksheet.conditional_format(
+            _write_conditional_format(
+                worksheet,
                 values_row,
                 start_column,
                 values_row + num_values - 1,
@@ -246,8 +247,13 @@ class SectionWriter:
             column, column, column_width, options=column_options
         )
         if conditional_format and len(values) > 0:
-            worksheet.conditional_format(
-                row + 1, column, row + len(values), column, conditional_format
+            _write_conditional_format(
+                worksheet,
+                row + 1,
+                column,
+                row + len(values),
+                column,
+                conditional_format,
             )
 
     def get_xlsx_format(
@@ -391,6 +397,22 @@ def _check_return_code(
             f"worksheet {worksheet.get_name()!r} failed (xlsxwriter return code "
             f"{return_code})."
         )
+
+
+def _write_conditional_format(
+    worksheet: xlsxwriter.worksheet.Worksheet,
+    first_row: int,
+    first_col: int,
+    last_row: int,
+    last_col: int,
+    conditional_format: Mapping,
+) -> None:
+    """Apply a conditional format if its type is supported."""
+    if conditional_format.get("type") not in SUPPORTED_CONDITIONAL_FORMAT_TYPES:
+        return
+    worksheet.conditional_format(
+        first_row, first_col, last_row, last_col, dict(conditional_format)
+    )
 
 
 def _hashable_from_dict(format_description: dict[str, float | str | bool]):

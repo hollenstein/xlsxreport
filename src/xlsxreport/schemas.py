@@ -27,6 +27,34 @@ MAIN_SECTIONS: tuple[str, ...] = (
     "settings",
 )
 
+SUPPORTED_CONDITIONAL_FORMAT_TYPES: tuple[str, ...] = (
+    "2_color_scale",
+    "3_color_scale",
+    "data_bar",
+    "icon_set",
+)
+
+_MIN_SCALE_TYPES: tuple[str, ...] = ("min", "num", "percent", "percentile", "formula")
+_MID_SCALE_TYPES: tuple[str, ...] = ("num", "percent", "percentile", "formula")
+_MAX_SCALE_TYPES: tuple[str, ...] = ("max", "num", "percent", "percentile", "formula")
+
+# Maps rule type -> {parameter: (allowed_values, allow_none)}.
+CONDITIONAL_FORMAT_SCALE_TYPES: dict[str, dict[str, tuple[tuple[str, ...], bool]]] = {
+    "2_color_scale": {
+        "min_type": (_MIN_SCALE_TYPES, False),
+        "max_type": (_MAX_SCALE_TYPES, False),
+    },
+    "3_color_scale": {
+        "min_type": (_MIN_SCALE_TYPES, False),
+        "mid_type": (_MID_SCALE_TYPES, False),
+        "max_type": (_MAX_SCALE_TYPES, False),
+    },
+    "data_bar": {
+        "min_type": (_MIN_SCALE_TYPES, True),
+        "max_type": (_MAX_SCALE_TYPES, True),
+    },
+}
+
 SETTINGS_SCHEMA: dict[str, dict[str, Any]] = {
     "supheader_height": {
         "type": "float",

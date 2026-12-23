@@ -364,7 +364,7 @@ Excel can't store a timezone. Writing a column with timezone-aware datetimes rai
 
 In the `conditional_formats` area the conditional formats must be defined that are applied in the template sections.
 
-The type of conditional format needs to be defined with the `type` parameter. Currently only the types `2_color_scale`, `3_color_scale`, and `data_bar` are supported. In addition, the formatting parameters corresponding to the selected type must be defined.
+The type of conditional format needs to be defined with the `type` parameter. Currently only the types `2_color_scale`, `3_color_scale`, and `data_bar` are supported (existing `icon_set` rules continue to work). Other rule types without a nested `format` emit a warning and are ignored, and rules with their own cell `format` are rejected as errors. In addition, the formatting parameters corresponding to the selected type must be defined.
 
 Refer to the [XlsxWriter](https://xlsxwriter.readthedocs.io/working_with_conditional_formats.html) documentation for additional information which parameters can be defined for different conditional format types.
 

@@ -37,11 +37,13 @@ class TableTemplateFormats(UserDict):
         """Add or replace a format description.
 
         Raises:
-            TemplateError: If the name is not text or the description is not a mapping.
-                The formats are then left unchanged.
+            TemplateError: If the name is not text, the description is not a mapping,
+                or xlsxwriter rejects the description. The formats are then left
+                unchanged.
 
         Warns:
-            TemplateWarning: If xlsxwriter does not accept the description.
+            TemplateWarning: For unknown format properties or unsupported conditional
+                format types without a nested `format`.
         """
         raise_template_issues(self._check({key: item}), f"The {self._label} {key!r}")
         self.data[key] = deepcopy(dict(item))
@@ -54,11 +56,13 @@ class TableTemplateFormats(UserDict):
             **kwargs: Further format descriptions.
 
         Raises:
-            TemplateError: If any name is not text or any description is not a mapping.
-                The formats are then left unchanged.
+            TemplateError: If any name is not text, any description is not a mapping,
+                or xlsxwriter rejects any description. The formats are then left
+                unchanged.
 
         Warns:
-            TemplateWarning: If xlsxwriter does not accept a description.
+            TemplateWarning: For unknown format properties or unsupported conditional
+                format types without a nested `format`.
         """
         changes = dict(other, **kwargs)
         raise_template_issues(self._check(changes), f"The {self._label} update")

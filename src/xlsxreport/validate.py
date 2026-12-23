@@ -19,10 +19,11 @@ from __future__ import annotations
 import os
 import re
 import warnings
-from collections.abc import Callable, Container, Hashable, Iterable, Mapping
+from collections.abc import Container, Hashable, Iterable, Mapping
 from dataclasses import dataclass
 from difflib import get_close_matches
 from enum import Enum
+from io import BytesIO
 from typing import Any
 
 import cerberus  # type: ignore
@@ -31,10 +32,12 @@ import yaml
 
 from xlsxreport.exceptions import TemplateError, TemplateWarning
 from xlsxreport.schemas import (
+    CONDITIONAL_FORMAT_SCALE_TYPES,
     MAIN_SECTIONS,
     SECTION_CATEGORY_SCHEMAS,
     SECTION_KIND_NAMES,
     SETTINGS_SCHEMA,
+    SUPPORTED_CONDITIONAL_FORMAT_TYPES,
     SectionCategory,
     identify_section_category,
 )
@@ -300,34 +303,44 @@ def check_setting(name: Any, value: Any) -> list[TemplateIssue]:
 def check_formats(formats: Mapping) -> list[TemplateIssue]:
     """Check the names and descriptions of formats.
 
+    Each description is written to a small in-memory workbook that is then closed.
+    Unknown properties are warnings; any other error from xlsxwriter is an error.
+
     Args:
         formats: The format descriptions by name.
 
     Returns:
-        A list of `TemplateIssue`s, empty if all formats are valid. A description that
-        xlsxwriter does not accept is a warning.
+        A list of `TemplateIssue`s, empty if all formats are valid.
     """
-    return _check_format_descriptions(
-        formats, "formats", "format", _invalid_format_names
-    )
+    issues, valid = _check_mapping_entries(formats, "formats", "format")
+    for name, description in valid.items():
+        for level, detail in _test_format_description(description):
+            issues.append(
+                TemplateIssue(level, ("formats", name), f"The format {name!r}{detail}")
+            )
+    return issues
 
 
 def check_conditional_formats(formats: Mapping) -> list[TemplateIssue]:
     """Check the names and descriptions of conditional formats.
 
+    Supported types are tested in a small in-memory workbook that is then closed. Rules
+    with their own cell `format` and invalid threshold types are errors; unsupported
+    types without `format` and unknown types or parameters are warnings.
+
     Args:
         formats: The conditional format descriptions by name.
 
     Returns:
-        A list of `TemplateIssue`s, empty if all conditional formats are valid. A
-        description that xlsxwriter does not accept is a warning.
+        A list of `TemplateIssue`s, empty if all conditional formats are valid.
     """
-    return _check_format_descriptions(
-        formats,
-        "conditional_formats",
-        "conditional format",
-        _invalid_conditional_format_names,
+    issues, valid = _check_mapping_entries(
+        formats, "conditional_formats", "conditional format"
     )
+    for name, description in valid.items():
+        for level, message in _check_conditional_format_description(name, description):
+            issues.append(TemplateIssue(level, ("conditional_formats", name), message))
+    return issues
 
 
 def raise_template_issues(issues: list[TemplateIssue], subject: str) -> None:
@@ -542,14 +555,11 @@ def _check_settings(settings: Mapping) -> list[TemplateIssue]:
     return issues
 
 
-def _check_format_descriptions(
-    formats: Mapping,
-    main_section: str,
-    label: str,
-    find_invalid: Callable[[Mapping], list[Hashable]],
-) -> list[TemplateIssue]:
+def _check_mapping_entries(
+    formats: Mapping, main_section: str, label: str
+) -> tuple[list[TemplateIssue], dict[Hashable, Mapping]]:
     issues: list[TemplateIssue] = []
-    valid_formats = {}
+    valid_formats: dict[Hashable, Mapping] = {}
     for name, description in formats.items():
         path = (main_section, name)
         if not isinstance(name, str):
@@ -571,17 +581,7 @@ def _check_format_descriptions(
             )
         else:
             valid_formats[name] = description
-
-    for name in find_invalid(valid_formats):
-        issues.append(
-            TemplateIssue(
-                IssueLevel.WARNING,
-                (main_section, name),
-                f"The {label} {name!r} is not accepted by xlsxwriter, so it may not be "
-                "applied as written.",
-            )
-        )
-    return issues
+    return issues, valid_formats
 
 
 def _check_named_section(name: Hashable, section: Any) -> list[TemplateIssue]:
@@ -628,50 +628,162 @@ def _undefined_format_issues(
 
 
 def _section_header_format_issues(sections: Mapping) -> list[TemplateIssue]:
-    """Warn about header formats of sections that xlsxwriter does not accept."""
-    descriptions = {
-        ("sections", name, param): section[param]
-        for name, section in sections.items()
-        if isinstance(section, Mapping)
-        for param in ("header_format", "supheader_format")
-        if isinstance(section.get(param), Mapping)
-    }
+    """Check header and supheader formats of sections with xlsxwriter."""
+    issues: list[TemplateIssue] = []
+    for name, section in sections.items():
+        if not isinstance(section, Mapping):
+            continue
+        for param in ("header_format", "supheader_format"):
+            description = section.get(param)
+            if not isinstance(description, Mapping):
+                continue
+            for level, detail in _test_format_description(description):
+                issues.append(
+                    TemplateIssue(
+                        level,
+                        ("sections", name, param),
+                        f"Parameter {param!r}{detail}",
+                    )
+                )
+    return issues
+
+
+def _test_format_description(description: Mapping) -> list[tuple[IssueLevel, str]]:
+    """Write a format description to an in-memory workbook and close it."""
+    unhashable_issues: list[tuple[IssueLevel, str]] = []
+    for prop, value in description.items():
+        if not isinstance(value, Hashable):
+            unhashable_issues.append(
+                (
+                    IssueLevel.ERROR,
+                    f" has an invalid value {value!r} for property {prop!r}: format "
+                    "values cannot be lists or mappings.",
+                )
+            )
+    if unhashable_issues:
+        return unhashable_issues
+
+    workbook = xlsxwriter.Workbook(BytesIO(), {"in_memory": True})
+    worksheet = workbook.add_worksheet()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        try:
+            try:
+                cell_format = workbook.add_format(description)
+            except AttributeError as error:
+                workbook.close()
+                return [
+                    (
+                        IssueLevel.WARNING,
+                        f" is not accepted by xlsxwriter ({error}), so the whole "
+                        "format is ignored.",
+                    )
+                ]
+            worksheet.write(0, 0, 1, cell_format)
+            workbook.close()
+        except Exception as error:
+            return [
+                (
+                    IssueLevel.ERROR,
+                    f" is not accepted by xlsxwriter and prevents writing the report: "
+                    f"{error}",
+                )
+            ]
     return [
-        TemplateIssue(
-            IssueLevel.WARNING,
-            path,
-            f"Parameter {path[-1]!r} is not accepted by xlsxwriter, so it may not be "
-            "applied as written.",
-        )
-        for path in _invalid_format_names(descriptions)
+        (IssueLevel.WARNING, f": {warning.message}")
+        for warning in caught
+        if issubclass(warning.category, UserWarning)
     ]
 
 
-def _invalid_format_names[Name: Hashable](formats: Mapping[Name, Any]) -> list[Name]:
-    """Return the names of the format descriptions that xlsxwriter rejects."""
-    workbook = xlsxwriter.Workbook()
-    invalid = []
-    for name, description in formats.items():
-        try:
-            workbook.add_format(description)
-        except (AttributeError, TypeError, ValueError):
-            invalid.append(name)
-    return invalid
+def _check_conditional_format_description(
+    name: Hashable, description: Mapping
+) -> list[tuple[IssueLevel, str]]:
+    """Validate one conditional format description."""
+    cf_type = description.get("type")
+    if description.get("format"):
+        issues = [
+            (
+                IssueLevel.ERROR,
+                f"The conditional format {name!r} uses a nested 'format'. Conditional "
+                "format rules with their own cell format are not supported yet.",
+            )
+        ]
+        if (
+            isinstance(cf_type, str)
+            and cf_type not in SUPPORTED_CONDITIONAL_FORMAT_TYPES
+        ):
+            issues.extend(
+                _test_conditional_format(name, {"type": cf_type}, close=False)
+            )
+        return issues
+
+    if not isinstance(cf_type, str):
+        return _test_conditional_format(name, description)
+
+    if cf_type not in SUPPORTED_CONDITIONAL_FORMAT_TYPES:
+        probe_issues = _test_conditional_format(name, {"type": cf_type}, close=False)
+        if probe_issues:
+            return probe_issues
+        return [
+            (
+                IssueLevel.WARNING,
+                f"The conditional format {name!r} has type {cf_type!r}, which is not "
+                "supported and will be ignored. Supported types are '2_color_scale', "
+                "'3_color_scale' and 'data_bar'.",
+            )
+        ]
+
+    issues = []
+    scale_rules = CONDITIONAL_FORMAT_SCALE_TYPES.get(cf_type, {})
+    for param, (allowed, allow_none) in scale_rules.items():
+        if param not in description:
+            continue
+        value = description[param]
+        if value is None and allow_none:
+            continue
+        if value not in allowed:
+            allowed_text = ", ".join(repr(item) for item in allowed)
+            issues.append(
+                (
+                    IssueLevel.ERROR,
+                    f"The conditional format {name!r} has invalid {param} "
+                    f"{value!r}. Must be one of {allowed_text}.",
+                )
+            )
+    if issues:
+        return issues
+    return _test_conditional_format(name, description)
 
 
-def _invalid_conditional_format_names(formats: Mapping) -> list[Hashable]:
-    """Return the names of the conditional format descriptions xlsxwriter rejects."""
-    workbook = xlsxwriter.Workbook()
+def _test_conditional_format(
+    name: Hashable, description: Mapping, *, close: bool = True
+) -> list[tuple[IssueLevel, str]]:
+    """Write a conditional format to an in-memory workbook and optionally close it."""
+    workbook = xlsxwriter.Workbook(BytesIO(), {"in_memory": True})
     worksheet = workbook.add_worksheet()
-    invalid = []
-    for name, description in formats.items():
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
         try:
-            with warnings.catch_warnings():
-                warnings.simplefilter("error")
-                worksheet.conditional_format("A1:B2", description)
-        except (AttributeError, KeyError, TypeError, ValueError, Warning):
-            invalid.append(name)
-    return invalid
+            worksheet.conditional_format("A1:B2", dict(description))
+            if close:
+                workbook.close()
+        except Exception as error:
+            return [
+                (
+                    IssueLevel.ERROR,
+                    f"The conditional format {name!r} is not accepted by xlsxwriter "
+                    f"and prevents writing the report: {error}",
+                )
+            ]
+    return [
+        (
+            IssueLevel.WARNING,
+            f"The conditional format {name!r}: {warning.message}",
+        )
+        for warning in caught
+        if issubclass(warning.category, UserWarning)
+    ]
 
 
 def _cerberus_issues(

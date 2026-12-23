@@ -264,8 +264,13 @@ class TestCompileCommand:
         ],
     )
     def test_other_file_errors_exit_with_1(self, run_cli, table, monkeypatch, error, message):
+        real_close = xlsxwriter.Workbook.close
+
         def fail_close(self):
-            raise error
+            # Skip the in-memory workbooks created during template validation.
+            if self.filename and not hasattr(self.filename, "write"):
+                raise error
+            return real_close(self)
 
         monkeypatch.setattr(xlsxwriter.Workbook, "close", fail_close)
         result = run_cli("compile", table, TEMPLATE)

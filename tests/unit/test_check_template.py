@@ -2,8 +2,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import openpyxl
+import pandas as pd
 import pytest
 
+from xlsxreport import TableTemplate, write_report
 from xlsxreport.validate import IssueLevel, TemplateIssue, check_template
 
 ERROR = IssueLevel.ERROR
@@ -116,11 +119,127 @@ class TestCheckTemplate:
                 ("conditional_formats", "bad"),
                 "The conditional format 'bad' must be a mapping",
             ),
+            (
+                {"formats": {"bad": {"border": "thin"}}},
+                ("formats", "bad"),
+                "prevents writing the report",
+            ),
+            (
+                {"sections": {"A": {"columns": ["a"], "header_format": {"border": "thin"}}}},
+                ("sections", "A", "header_format"),
+                "prevents writing the report",
+            ),
+            (
+                {"sections": {"A": {"tag": "a", "supheader_format": {"border": "thin"}}}},
+                ("sections", "A", "supheader_format"),
+                "prevents writing the report",
+            ),
+            (
+                {"formats": {"bad": {"bg_color": "not_a_color"}}},
+                ("formats", "bad"),
+                "Invalid color value",
+            ),
+            (
+                {"formats": {"bad": {1: "red"}}},
+                ("formats", "bad"),
+                "prevents writing the report",
+            ),
+            (
+                {"conditional_formats": {"bad": {"type": "2_color_scale", "max_type": "percentil"}}},
+                ("conditional_formats", "bad"),
+                "invalid max_type 'percentil'",
+            ),
+            (
+                {"conditional_formats": {"bad": {"type": "3_color_scale", "mid_type": "min"}}},
+                ("conditional_formats", "bad"),
+                "invalid mid_type 'min'",
+            ),
+            (
+                {"conditional_formats": {"bad": {"type": "data_bar", "min_type": "max"}}},
+                ("conditional_formats", "bad"),
+                "invalid min_type 'max'",
+            ),
+            (
+                {
+                    "conditional_formats": {
+                        "bad": {"type": "cell", "criteria": ">", "value": 1, "format": {"bg_color": "red"}}
+                    }
+                },
+                ("conditional_formats", "bad"),
+                "not supported yet",
+            ),
+            (
+                {"conditional_formats": {"bad": {"type": ["cell"]}}},
+                ("conditional_formats", "bad"),
+                "prevents writing the report",
+            ),
+            (
+                {"formats": {"bad": {"font_name": ["Arial"]}}},
+                ("formats", "bad"),
+                "cannot be lists or mappings",
+            ),
+            (
+                {"formats": {"bad": {"valign": ["top"]}}},
+                ("formats", "bad"),
+                "cannot be lists or mappings",
+            ),
+            (
+                {"sections": {"A": {"columns": ["a"], "header_format": {"align": ["center"]}}}},
+                ("sections", "A", "header_format"),
+                "cannot be lists or mappings",
+            ),
+            (
+                {"conditional_formats": {"bad": {"type": "2_color_scale", "min_type": None}}},
+                ("conditional_formats", "bad"),
+                "invalid min_type None",
+            ),
+            (
+                {"conditional_formats": {"bad": {"type": "3_color_scale", "mid_type": None}}},
+                ("conditional_formats", "bad"),
+                "invalid mid_type None",
+            ),
+            (
+                {"conditional_formats": {"bad": {"type": "data_bar", "bar_color": [1]}}},
+                ("conditional_formats", "bad"),
+                "prevents writing the report",
+            ),
         ],
     )
     def test_reports_error_at_the_path_of_the_parameter(self, document, path, fragment):
         messages = issues_at(check_template(document), ERROR, path)
         assert any(fragment in message for message in messages), messages
+
+    def test_valid_icon_set_has_no_issues(self, tmp_path):
+        document = {
+            "sections": {"A": {"columns": ["a"], "column_conditional_format": {"a": "icons"}}},
+            "conditional_formats": {"icons": {"type": "icon_set", "icon_style": "3_traffic_lights"}},
+        }
+        assert check_template(document) == []
+        report = tmp_path / "report.xlsx"
+        write_report(pd.DataFrame({"a": [1, 2, 3]}), TableTemplate.from_dict(document), report)
+        sheet = openpyxl.load_workbook(report).active
+        assert len(sheet.conditional_formatting) == 1
+
+    def test_unused_mid_type_and_empty_data_bar_bounds_are_accepted(self):
+        document = {
+            "conditional_formats": {
+                "scale": {"type": "2_color_scale", "mid_type": "min"},
+                "bar": {"type": "data_bar", "min_type": None, "max_type": None},
+                "empty_fmt": {"type": "2_color_scale", "format": {}},
+            }
+        }
+        assert check_template(document) == []
+
+    def test_unsupported_conditional_format_is_ignored_in_write_report(self, tmp_path):
+        with pytest.warns(UserWarning, match="not supported"):
+            template = TableTemplate(
+                sections={"A": {"columns": ["a"], "column_conditional_format": {"a": "unsupported"}}},
+                conditional_formats={"unsupported": {"type": "cell"}},
+            )
+        report = tmp_path / "report.xlsx"
+        write_report(pd.DataFrame({"a": [1, 2]}), template, report)
+        sheet = openpyxl.load_workbook(report).active
+        assert len(sheet.conditional_formatting) == 0
 
     def test_literal_tag_of_a_comparison_section_is_not_a_regex(self):
         document = {"sections": {"A": {"tag": " vs (", "columns": ["x"]}}}
@@ -160,7 +279,7 @@ class TestCheckTemplate:
             (
                 {"formats": {"bad": {"not_a_property": 1}}},
                 ("formats", "bad"),
-                "not accepted by xlsxwriter",
+                "whole format is ignored",
             ),
             (
                 {"sections": {"A": {"columns": ["a"], "header_format": {"not_a_property": 1}}}},
@@ -173,29 +292,24 @@ class TestCheckTemplate:
                 "not accepted by xlsxwriter",
             ),
             (
-                {"formats": {"bad": {1: "red"}}},
-                ("formats", "bad"),
-                "not accepted by xlsxwriter",
-            ),
-            (
                 {"conditional_formats": {"bad": {"type": "unknown_type"}}},
                 ("conditional_formats", "bad"),
-                "not accepted by xlsxwriter",
+                "Unknown value 'unknown_type' for parameter 'type'",
             ),
             (
-                {"conditional_formats": {"bad": {"type": ["cell"]}}},
+                {"conditional_formats": {"bad": {"type": "2_color_scale", "foo": 1}}},
                 ("conditional_formats", "bad"),
-                "not accepted by xlsxwriter",
+                "Unknown parameter 'foo'",
             ),
             (
-                {"conditional_formats": {"bad": {"type": "cell", "criteria": [">"], "value": 1}}},
+                {"conditional_formats": {"bad": {"type": "cell"}}},
                 ("conditional_formats", "bad"),
-                "not accepted by xlsxwriter",
+                "not supported and will be ignored",
             ),
             (
-                {"conditional_formats": {"bad": {"type": "data_bar", "bar_color": [1]}}},
-                ("conditional_formats", "bad"),
-                "not accepted by xlsxwriter",
+                {"formats": {"bad": {"rotation": 100}}},
+                ("formats", "bad"),
+                "outside range",
             ),
         ],
     )
