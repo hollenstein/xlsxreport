@@ -15,13 +15,17 @@ from copy import deepcopy
 import yaml
 
 from xlsxreport.appdir import read_template_text
-from xlsxreport.schemas import MAIN_SECTIONS
+from xlsxreport.schemas import MAIN_SECTIONS, SETTINGS_SCHEMA
+from xlsxreport.template._repr import dict_to_string
 from xlsxreport.template.formats import (
     TableTemplateConditionalFormats,
     TableTemplateFormats,
 )
 from xlsxreport.template.sections import TableTemplateSections
-from xlsxreport.template.settings import TableTemplateSettings
+from xlsxreport.template.settings import (
+    TableTemplateSettings,
+    restore_ignored_settings,
+)
 from xlsxreport.validate import (
     check_template_document,
     check_template_text,
@@ -37,6 +41,11 @@ class TableTemplate:
     to the compiler, which gives them when a table is compiled: format names that are
     used but not defined, and a `supheader` while the setting `write_supheader` is not
     set.
+
+    The attributes `sections`, `formats`, `conditional_formats` and `settings` can be
+    replaced by assigning a dictionary, for example `template.formats = {}`. The
+    dictionary is checked like the constructor checks it. The template stores a copy. An
+    invalid assignment raises a `TemplateError` and leaves the template unchanged.
 
     Args:
         sections: A dictionary containing template section descriptions.
@@ -67,11 +76,6 @@ class TableTemplate:
             key-value pair represents a setting and its value.
     """
 
-    sections: TableTemplateSections
-    formats: TableTemplateFormats
-    conditional_formats: TableTemplateConditionalFormats
-    settings: TableTemplateSettings
-
     def __init__(
         self,
         sections: dict | None = None,
@@ -83,7 +87,7 @@ class TableTemplate:
             "sections": sections,
             "formats": formats,
             "conditional_formats": conditional_formats,
-            "settings": settings,
+            "settings": restore_ignored_settings(settings),
         }
         issues = check_template_document(document, section_references=False)
         raise_template_issues(issues, "The template")
@@ -93,13 +97,70 @@ class TableTemplate:
         sections = ", ".join(self.sections.keys())
         formats = ", ".join(self.formats.keys())
         conditional_formats = ", ".join(self.conditional_formats.keys())
+        settings = "\n    ".join(
+            dict_to_string(
+                self.settings.data,
+                indent=4,
+                line_length=80,
+                double_quotes=True,
+                prefix="settings=",
+            )
+        )
         return (
             f"TableTemplate(\n"
             f"    sections=[{sections}],\n"
             f"    formats=[{formats}],\n"
-            f"    conditional_formats=[{conditional_formats}]\n"
+            f"    conditional_formats=[{conditional_formats}],\n"
+            f"    {settings}\n"
             f")"
         )
+
+    # `template.formats |= {...}` updates the container, which checks the changes, and
+    # then assigns the same container. The setters therefore skip their own container.
+
+    @property
+    def sections(self) -> TableTemplateSections:
+        return self._sections
+
+    @sections.setter
+    def sections(self, sections: Mapping | None) -> None:
+        if sections is not self._sections:
+            self._sections = TableTemplateSections(
+                _check_main_section("sections", sections)
+            )
+
+    @property
+    def formats(self) -> TableTemplateFormats:
+        return self._formats
+
+    @formats.setter
+    def formats(self, formats: Mapping | None) -> None:
+        if formats is not self._formats:
+            self._formats = TableTemplateFormats(
+                _check_main_section("formats", formats)
+            )
+
+    @property
+    def conditional_formats(self) -> TableTemplateConditionalFormats:
+        return self._conditional_formats
+
+    @conditional_formats.setter
+    def conditional_formats(self, conditional_formats: Mapping | None) -> None:
+        if conditional_formats is not self._conditional_formats:
+            self._conditional_formats = TableTemplateConditionalFormats(
+                _check_main_section("conditional_formats", conditional_formats)
+            )
+
+    @property
+    def settings(self) -> TableTemplateSettings:
+        return self._settings
+
+    @settings.setter
+    def settings(self, settings: Mapping | None) -> None:
+        if settings is not self._settings:
+            self._settings = _to_checked_settings(
+                _check_main_section("settings", restore_ignored_settings(settings))
+            )
 
     def copy(self) -> TableTemplate:
         """Return a copy that shares nothing with the template.
@@ -205,12 +266,12 @@ class TableTemplate:
     def _set_main_sections(self, document: Mapping) -> None:
         """Fill the template from a document that passed the template check."""
         main_sections = {name: document.get(name) or {} for name in MAIN_SECTIONS}
-        self.sections = TableTemplateSections(main_sections["sections"])
-        self.formats = TableTemplateFormats(main_sections["formats"])
-        self.conditional_formats = TableTemplateConditionalFormats(
+        self._sections = TableTemplateSections(main_sections["sections"])
+        self._formats = TableTemplateFormats(main_sections["formats"])
+        self._conditional_formats = TableTemplateConditionalFormats(
             main_sections["conditional_formats"]
         )
-        self.settings = TableTemplateSettings(main_sections["settings"])
+        self._settings = _to_checked_settings(main_sections["settings"])
 
     def save(self, filepath: str | os.PathLike[str]) -> None:
         """Save the `TableTemplate` to a YAML file."""
@@ -243,6 +304,24 @@ def require_table_template(template: object) -> None:
             "TableTemplate.load(get_template_path(...)). The table is the first "
             "argument and the template the second."
         )
+
+
+def _check_main_section(name: str, content: Mapping | None) -> dict:
+    """Check the content that is assigned to a main section and return it as a dict.
+
+    None counts as empty, like in the constructor.
+    """
+    issues = check_template_document({name: content}, section_references=False)
+    # Level 4 points at the assignment, which calls this function through a property.
+    raise_template_issues(issues, f"The new value of {name!r}", stacklevel=4)
+    return {} if content is None else dict(content)
+
+
+def _to_checked_settings(settings: Mapping) -> TableTemplateSettings:
+    """Create the settings without the unknown ones, which the check has reported."""
+    return TableTemplateSettings(
+        {name: value for name, value in settings.items() if name in SETTINGS_SCHEMA}
+    )
 
 
 class IndentDumper(yaml.SafeDumper):

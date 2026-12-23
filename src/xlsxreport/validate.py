@@ -1,7 +1,8 @@
 """Module for validation of table templates and their YAML file representation.
 
 Main API functions:
-- check_template(template: str | os.PathLike | Mapping) -> list[TemplateIssue]
+- check_template(template: str | os.PathLike | Mapping | TableTemplate)
+  -> list[TemplateIssue]
 
 Used by `TableTemplate` and the classes of its parts, so that they check templates in
 the same way as `check_template`:
@@ -9,11 +10,14 @@ the same way as `check_template`:
 - check_template_document(document: Any) -> list[TemplateIssue]
 - check_section_references(sections, formats, conditional_formats, settings)
   -> list[TemplateIssue]
+- check_named_section(name: Hashable, section: Any) -> list[TemplateIssue]
 - check_section(section: Any) -> list[TemplateIssue]
 - check_setting(name: Any, value: Any) -> list[TemplateIssue]
 - check_formats(formats: Mapping) -> list[TemplateIssue]
 - check_conditional_formats(formats: Mapping) -> list[TemplateIssue]
-- raise_template_issues(issues: list[TemplateIssue], subject: str) -> None
+- raise_template_issues(issues: list[TemplateIssue], subject: str, stacklevel: int)
+  -> None
+- suggest_name(name: Any, known_names: Iterable) -> str
 """
 
 from __future__ import annotations
@@ -26,7 +30,7 @@ from dataclasses import dataclass
 from difflib import get_close_matches
 from enum import Enum
 from io import BytesIO
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import cerberus  # type: ignore
 import xlsxwriter  # type: ignore
@@ -49,6 +53,9 @@ from xlsxreport.schemas import (
     SectionCategory,
     identify_section_category,
 )
+
+if TYPE_CHECKING:
+    from xlsxreport.template import TableTemplate
 
 __all__ = ["IssueLevel", "TemplateIssue"]
 
@@ -80,7 +87,9 @@ class TemplateIssue:
 
 
 # MAIN API FUNCTIONS
-def check_template(template: str | os.PathLike | Mapping) -> list[TemplateIssue]:
+def check_template(
+    template: str | os.PathLike | Mapping | TableTemplate,
+) -> list[TemplateIssue]:
     """Check a table template and return all its errors and warnings.
 
     This is the validation behind `xlsxreport validate`. A template with errors cannot
@@ -88,9 +97,10 @@ def check_template(template: str | os.PathLike | Mapping) -> list[TemplateIssue]
     report from being written.
 
     Args:
-        template: The path to a template YAML file, or a mapping with the parsed
-            template document. Duplicate keys are only found in a file, because a
-            mapping has already lost them.
+        template: The path to a template YAML file, a mapping with the parsed template
+            document, or a `TableTemplate`, for example after editing it. Duplicate
+            keys are only found in a file, because a mapping or a `TableTemplate` has
+            already lost them.
 
     Returns:
         A list of `TemplateIssue`s. The list is empty if the template has no errors and
@@ -99,13 +109,18 @@ def check_template(template: str | os.PathLike | Mapping) -> list[TemplateIssue]
     Raises:
         FileNotFoundError: If `template` is a path to a file that does not exist. To
             check a template by its name, use `get_template_path(name)` as the path.
-        TypeError: If `template` is neither a path nor a mapping.
+        TypeError: If `template` is not a path, a mapping or a `TableTemplate`.
     """
+    # Imported here, because the template classes import this module.
+    from xlsxreport.template import TableTemplate
+
+    if isinstance(template, TableTemplate):
+        return check_template_document(template.to_dict())
     if isinstance(template, Mapping):
         return check_template_document(template)
     if not isinstance(template, str | os.PathLike):
         raise TypeError(
-            "'template' must be a file path or a mapping, "
+            "'template' must be a file path, a mapping or a TableTemplate, "
             f"not {type(template).__name__}"
         )
     _, issues = check_template_text(read_template_text(template))
@@ -199,7 +214,7 @@ def check_template_document(
     issues.extend(check_formats(formats))
     issues.extend(check_conditional_formats(conditional_formats))
     for name, section in sections.items():
-        issues.extend(_check_named_section(name, section))
+        issues.extend(check_named_section(name, section))
     issues.extend(_section_header_format_issues(sections))
     issues.extend(_section_options_without_effect(sections))
     if section_references:
@@ -253,6 +268,32 @@ def check_section_references(
     return issues
 
 
+def check_named_section(name: Hashable, section: Any) -> list[TemplateIssue]:
+    """Check the name and the parameters of one section of a template.
+
+    Args:
+        name: The name of the section, which must be text.
+        section: The parameters of the section, usually a mapping.
+
+    Returns:
+        A list of `TemplateIssue`s with paths that start with `"sections"` and the
+        name, empty if the section is valid.
+    """
+    path = ("sections", name)
+    issues: list[TemplateIssue] = []
+    if not isinstance(name, str):
+        issues.append(
+            TemplateIssue(
+                IssueLevel.ERROR,
+                path,
+                f"Section names must be text, but {name!r} is not.",
+            )
+        )
+    for issue in check_section(section):
+        issues.append(TemplateIssue(issue.level, path + issue.path, issue.message))
+    return issues
+
+
 def check_section(section: Any) -> list[TemplateIssue]:
     """Check the parameters of one template section.
 
@@ -303,7 +344,7 @@ def check_section(section: Any) -> list[TemplateIssue]:
             new_param = _RENAMED_SECTION_PARAMS[param]
             message = f"Unknown parameter {param!r}. Use {new_param!r} instead."
         else:
-            message = f"Unknown parameter {param!r}.{_suggest_name(param, schema)}"
+            message = f"Unknown parameter {param!r}.{suggest_name(param, schema)}"
         issues.append(TemplateIssue(IssueLevel.ERROR, (param,), message))
 
     validator = cerberus.Validator(require_all=False, allow_unknown=False)
@@ -354,7 +395,7 @@ def check_setting(name: Any, value: Any) -> list[TemplateIssue]:
             TemplateIssue(
                 IssueLevel.ERROR,
                 ("settings", name),
-                f"Unknown setting {name!r}.{_suggest_name(name, SETTINGS_SCHEMA)} The "
+                f"Unknown setting {name!r}.{suggest_name(name, SETTINGS_SCHEMA)} The "
                 f"known settings are {', '.join(SETTINGS_SCHEMA)}.",
             )
         ]
@@ -405,25 +446,36 @@ def check_conditional_formats(formats: Mapping) -> list[TemplateIssue]:
     return issues
 
 
-def raise_template_issues(issues: list[TemplateIssue], subject: str) -> None:
+def raise_template_issues(
+    issues: list[TemplateIssue], subject: str, stacklevel: int = 3
+) -> None:
     """Raise one `TemplateError` for all errors, or emit the warnings.
 
     Args:
         issues: The issues of a template or section check.
         subject: What was checked, for the error message, for example "The template".
+        stacklevel: The stack level of the warnings. Defaults to 3, which points at the
+            code that called the function or method that calls this function.
 
     Raises:
-        TemplateError: If any issue is an error. The message lists all errors.
+        TemplateError: If any issue is an error. The message and `issues` list all
+            errors.
     """
     errors = [issue for issue in issues if issue.level is IssueLevel.ERROR]
     if errors:
         count = f"{len(errors)} error{'' if len(errors) == 1 else 's'}"
         lines = [f"{subject} has {count}:"]
         lines.extend(f"- {_describe_issue(issue)}" for issue in errors)
-        raise TemplateError("\n".join(lines))
+        raise TemplateError("\n".join(lines), issues=errors)
     for issue in issues:
-        # Level 3 points at the code that called TableTemplate or TemplateSection.
-        warnings.warn(_describe_issue(issue), TemplateWarning, stacklevel=3)
+        warnings.warn(_describe_issue(issue), TemplateWarning, stacklevel=stacklevel)
+
+
+def suggest_name(name: Any, known_names: Iterable) -> str:
+    """Return a sentence that suggests the most similar known name, or an empty text."""
+    candidates = sorted(known for known in known_names if isinstance(known, str))
+    matches = get_close_matches(str(name), candidates, n=1)
+    return f" Did you mean {matches[0]!r}?" if matches else ""
 
 
 def _flatten_cerberus_errors(errors: dict, field: tuple = ()):
@@ -485,13 +537,6 @@ _VALUE_DESCRIPTIONS = {
 def _describe_value(value: Any) -> str:
     """Describe the type of a YAML value in words for users, for example 'a list'."""
     return _VALUE_DESCRIPTIONS.get(type(value), "a value of another type")
-
-
-def _suggest_name(name: Any, known_names: Iterable) -> str:
-    """Return a sentence that suggests the most similar known name, or an empty text."""
-    candidates = sorted(known for known in known_names if isinstance(known, str))
-    matches = get_close_matches(str(name), candidates, n=1)
-    return f" Did you mean {matches[0]!r}?" if matches else ""
 
 
 def _syntax_error_issue(error: yaml.YAMLError, text: str) -> TemplateIssue:
@@ -661,22 +706,6 @@ def _check_mapping_entries(
     return issues, valid_formats
 
 
-def _check_named_section(name: Hashable, section: Any) -> list[TemplateIssue]:
-    path = ("sections", name)
-    issues: list[TemplateIssue] = []
-    if not isinstance(name, str):
-        issues.append(
-            TemplateIssue(
-                IssueLevel.ERROR,
-                path,
-                f"Section names must be text, but {name!r} is not.",
-            )
-        )
-    for issue in check_section(section):
-        issues.append(TemplateIssue(issue.level, path + issue.path, issue.message))
-    return issues
-
-
 def _undefined_format_issues(
     name: Hashable, section: Mapping, formats: Mapping, conditional_formats: Mapping
 ) -> list[TemplateIssue]:
@@ -689,14 +718,14 @@ def _undefined_format_issues(
                 IssueLevel.WARNING,
                 ("sections", name, *path),
                 f"The format {format_name!r} is not defined in 'formats'."
-                f"{_suggest_name(format_name, formats)} The default format is used "
+                f"{suggest_name(format_name, formats)} The default format is used "
                 "instead.",
             )
         )
     for path, format_name in _undefined_names(
         section, "conditional_format", "column_conditional_format", conditional_formats
     ):
-        suggestion = _suggest_name(format_name, conditional_formats)
+        suggestion = suggest_name(format_name, conditional_formats)
         issues.append(
             TemplateIssue(
                 IssueLevel.WARNING,
@@ -745,7 +774,7 @@ def _section_options_without_effect(sections: Mapping) -> list[TemplateIssue]:
                             IssueLevel.WARNING,
                             ("sections", name, param, column),
                             f"{column!r} is not in the 'columns' of the section, so "
-                            f"its entry has no effect.{_suggest_name(column, columns)}",
+                            f"its entry has no effect.{suggest_name(column, columns)}",
                         )
                     )
     return issues
@@ -839,7 +868,7 @@ def _describe_wrong_properties(description: Mapping) -> list[str]:
         if not hasattr(Format, f"set_{prop}"):
             known_names = (*FORMAT_PROPERTIES, *FORMAT_PROPERTY_ALIASES)
             messages.append(
-                f"Unknown property {prop!r}.{_suggest_name(prop, known_names)} The "
+                f"Unknown property {prop!r}.{suggest_name(prop, known_names)} The "
                 "whole format is ignored."
             )
             continue
@@ -856,7 +885,7 @@ def _describe_wrong_properties(description: Mapping) -> list[str]:
             continue
         suggestion = ""
         if is_text and needs_text:
-            suggestion = _suggest_name(value.lower(), rules["allowed"])
+            suggestion = suggest_name(value.lower(), rules["allowed"])
         if is_boolean:
             allowed_text = "true or false, without quotes"
         else:

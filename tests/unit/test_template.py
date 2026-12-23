@@ -1,3 +1,4 @@
+import copy
 import warnings
 
 import pytest
@@ -6,6 +7,8 @@ import yaml
 from xlsxreport.exceptions import TemplateError, TemplateWarning
 from xlsxreport.schemas import DEFAULT_SETTINGS
 from xlsxreport.template.section import SectionCategory, TemplateSection
+from xlsxreport.template.sections import TableTemplateSections
+from xlsxreport.template.settings import TableTemplateSettings
 from xlsxreport.template.template import TableTemplate
 from xlsxreport.validate import IssueLevel, check_template
 
@@ -144,6 +147,7 @@ class TestTableTemplate:
                 TableTemplate.from_yaml(content)
         assert errors
         assert all(error.message in str(error_info.value) for error in errors)
+        assert error_info.value.issues == tuple(errors)
 
     @pytest.mark.parametrize("constructor", ["load", "from_yaml", "from_dict", "init"])
     def test_constructors_warn_about_an_unknown_setting(self, tmp_path, constructor):
@@ -225,6 +229,55 @@ class TestTableTemplate:
             "conditional_formats": {},
             "settings": {"write_supheader": True},
         }
+
+    def test_repr_shows_the_settings_that_are_set(self, default_template):
+        assert 'settings={"header_height": 95, "column_width": 45}' in repr(TableTemplate.from_dict(default_template))
+
+
+class TestMainSectionAssignment:
+    @pytest.mark.parametrize("name", ["sections", "formats", "conditional_formats", "settings"])
+    def test_assigned_dictionary_is_converted_and_copied(self, default_template, name):
+        template = TableTemplate()
+        container_type = type(getattr(template, name))
+        given = copy.deepcopy(default_template[name])
+        setattr(template, name, given)
+        given.clear()
+        assert isinstance(getattr(template, name), container_type)
+        assert template.to_dict()[name] == default_template[name]
+
+    @pytest.mark.parametrize(
+        "name, value",
+        [
+            ("sections", {"A": {"columns": [1]}}),
+            ("sections", {0: {"columns": ["a"]}}),
+            ("sections", TableTemplateSections({0: {"columns": ["a"]}})),
+            ("formats", {"a": {"border": "thin"}}),
+            ("conditional_formats", {"a": "2_color_scale"}),
+            ("settings", {"column_width": "wide"}),
+            ("settings", {"evaluate_log2_transformation": True}),
+            ("settings", TableTemplateSettings({"evaluate_log2_transformation": True})),
+        ],
+    )
+    def test_invalid_assignment_raises_and_keeps_the_template(self, default_template, name, value):
+        template = TableTemplate.from_dict(default_template)
+        with pytest.raises(TemplateError, match=name):
+            setattr(template, name, value)
+        assert template.to_dict() == default_template
+
+    def test_assignment_warns_once_at_the_calling_line(self):
+        template = TableTemplate()
+        with pytest.warns(TemplateWarning, match="freeze_colz") as record:
+            template.settings = {"freeze_colz": 1, "freeze_cols": 2}
+        assert [warning.filename for warning in record] == [__file__]
+        assert template.settings.to_dict() == {"freeze_cols": 2}
+
+    def test_update_operator_on_the_attribute_warns_once_and_keeps_the_container(self):
+        template = TableTemplate()
+        formats = template.formats
+        with pytest.warns(TemplateWarning) as record:
+            template.formats |= {"a": {"no_such_property": 1}}
+        assert len(record) == 1
+        assert template.formats is formats
 
 
 class TestTemplateSection:
@@ -357,6 +410,10 @@ class TestTableTemplateSettings:
         assert settings.get("column_width") == 45
         assert settings.get("freeze_cols") == DEFAULT_SETTINGS["freeze_cols"]
         assert settings.get("unknown", "fallback") == "fallback"
+
+    def test_reading_a_misspelt_setting_suggests_the_name(self, settings):
+        with pytest.raises(KeyError, match="Did you mean 'column_width'"):
+            settings["colum_width"]
 
     def test_repr_shows_the_default_of_an_unset_setting(self, settings):
         assert f": {DEFAULT_SETTINGS['freeze_cols']} (default)" in repr(settings)
@@ -552,9 +609,103 @@ class TestTableTemplateSections:
             template.sections.duplicate("section_3", new_name, **changes)
         assert template.sections.to_dict() == default_template["sections"]
 
-    def test_section_key_that_is_neither_name_nor_index_raises_type_error(self, default_template):
-        with pytest.raises(TypeError):
-            TableTemplate.from_dict(default_template).sections[1.5]
+    @pytest.mark.parametrize("key", ["section_2", 1, -2])
+    def test_assignment_replaces_the_section_in_place(self, default_template, key):
+        sections = TableTemplate.from_dict(default_template).sections
+        sections[key] = {"columns": ["Column 4"]}
+        assert list(sections) == ["section_1", "section_2", "section_3"]
+        assert sections["section_2"] == {"columns": ["Column 4"]}
+
+    @pytest.mark.parametrize("key", ["section_2", 1, -2])
+    def test_get_and_del_accept_a_name_or_an_index(self, default_template, key):
+        sections = TableTemplate.from_dict(default_template).sections
+        assert sections.get(key) is sections["section_2"]
+        del sections[key]
+        assert list(sections) == ["section_1", "section_3"]
+
+    def test_get_and_pop_return_the_default_for_a_missing_section(self, default_template):
+        sections = TableTemplate.from_dict(default_template).sections
+        assert [sections.get("missing", 1), sections.get(3, 1), sections.pop("missing", 1), sections.pop(3, 1)] == [
+            1
+        ] * 4
+
+    def test_in_accepts_only_names(self, default_template):
+        sections = TableTemplate.from_dict(default_template).sections
+        assert "section_1" in sections
+        assert 0 not in sections
+
+    @pytest.mark.parametrize(
+        "key, error, match",
+        [
+            ("section_x", KeyError, "Did you mean 'section_"),
+            (3, IndexError, "from -3 to 2"),
+            (-4, IndexError, "from -3 to 2"),
+            (True, TypeError, "True"),
+            (1.5, TypeError, "1.5"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "method",
+        [
+            lambda sections, key: sections[key],
+            lambda sections, key: sections.__delitem__(key),
+            lambda sections, key: sections.pop(key),
+            lambda sections, key: sections.remove(key),
+            lambda sections, key: sections.reposition(key, 0),
+            lambda sections, key: sections.reposition("section_1", key),
+            lambda sections, key: sections.duplicate(key, "new"),
+        ],
+        ids=["getitem", "del", "pop", "remove", "reposition", "reposition to", "duplicate"],
+    )
+    def test_invalid_key_raises_the_same_error_in_every_method(self, default_template, method, key, error, match):
+        sections = TableTemplate.from_dict(default_template).sections
+        with pytest.raises(error, match=match):
+            method(sections, key)
+        assert sections.to_dict() == default_template["sections"]
+
+    @pytest.mark.parametrize(
+        "to, error", [("section_x", KeyError), (4, IndexError), (-5, IndexError), (True, TypeError)]
+    )
+    def test_insert_at_an_invalid_position_raises_and_keeps_the_sections(self, default_template, to, error):
+        sections = TableTemplate.from_dict(default_template).sections
+        with pytest.raises(error):
+            sections.insert("new", {"columns": ["Column 4"]}, to)
+        assert sections.to_dict() == default_template["sections"]
+
+    @pytest.mark.parametrize(
+        "method",
+        [
+            lambda sections: sections.add(0, {"columns": ["a"]}),
+            lambda sections: sections.insert(0, {"columns": ["a"]}, 0),
+            lambda sections: sections.duplicate("section_1", 0),
+            lambda sections: sections.update({"new": {"columns": ["a"]}, 0: {"columns": ["a"]}}),
+        ],
+        ids=["add", "insert", "duplicate", "update"],
+    )
+    def test_name_that_is_not_text_raises_and_keeps_the_sections(self, default_template, method):
+        sections = TableTemplate.from_dict(default_template).sections
+        with pytest.raises(TemplateError, match="must be text"):
+            method(sections)
+        assert sections.to_dict() == default_template["sections"]
+
+    @pytest.mark.parametrize("key, error", [(3, IndexError), (-4, IndexError), (True, TypeError), (1.5, TypeError)])
+    def test_assignment_to_an_invalid_key_raises_and_keeps_the_sections(self, default_template, key, error):
+        sections = TableTemplate.from_dict(default_template).sections
+        with pytest.raises(error):
+            sections[key] = {"columns": ["Column 4"]}
+        assert sections.to_dict() == default_template["sections"]
+
+    def test_invalid_update_operator_lists_every_error_and_keeps_the_sections(self, default_template):
+        template = TableTemplate.from_dict(default_template)
+        with pytest.raises(TemplateError) as error_info:
+            template.sections |= {"A": {"columns": ["a"]}, "B": {"columns": [1]}, "C": {"tag": 1}}
+        assert [issue.path[:2] for issue in error_info.value.issues] == [("sections", "B"), ("sections", "C")]
+        assert template.to_dict() == default_template
+
+    def test_update_operator_converts_the_sections(self, default_template):
+        template = TableTemplate.from_dict(default_template)
+        template.sections |= {"new": {"columns": ["a"]}}
+        assert isinstance(template.sections["new"], TemplateSection)
 
     @pytest.mark.parametrize("method", ["add", "setitem", "insert"])
     def test_adding_a_template_section_stores_a_copy(self, default_template, method):

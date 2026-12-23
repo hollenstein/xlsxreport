@@ -396,6 +396,13 @@ class TestCheckTemplate:
         assert len(issues) == len(messages) == len(fragments)
         assert all(fragment in message for fragment, message in zip(fragments, messages, strict=True))
 
+    def test_checks_a_table_template_like_its_document(self):
+        template = TableTemplate(sections={"A": {"columns": ["a"], "format": "missing"}})
+        template.sections["A"]["columns"].append(1)
+        issues = check_template(template)
+        assert {issue.level for issue in issues} == {ERROR, WARNING}
+        assert issues == check_template(template.to_dict())
+
     def test_raises_file_not_found_for_missing_file(self, tmp_path):
         with pytest.raises(FileNotFoundError):
             check_template(tmp_path / "missing.yaml")

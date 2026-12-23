@@ -7,7 +7,7 @@ from typing import Any
 import cerberus  # type: ignore
 
 from xlsxreport.schemas import SETTINGS_SCHEMA
-from xlsxreport.validate import check_setting, raise_template_issues
+from xlsxreport.validate import check_setting, raise_template_issues, suggest_name
 
 
 class TableTemplateSettings(UserDict):
@@ -15,6 +15,9 @@ class TableTemplateSettings(UserDict):
 
     Reading a setting that is not set returns its default. Deleting a setting resets it
     to its default.
+
+    Args:
+        data: The settings by name. Unknown settings are not used.
     """
 
     def __init__(self, data: dict):
@@ -26,10 +29,15 @@ class TableTemplateSettings(UserDict):
             raise TypeError(f"Invalid settings: {self._validator.errors}")
 
         self.data: dict = settings
+        # `restore_ignored_settings` returns them, so that a template can check them.
+        self._ignored = {key: data[key] for key in data if key not in self._schema}
 
     def __getitem__(self, key: str) -> str | float | bool:
         if key not in self._schema:
-            raise KeyError(f"Invalid setting argument: {key}")
+            raise KeyError(
+                f"Unknown setting {key!r}.{suggest_name(key, self._schema)} The known "
+                f"settings are {', '.join(self._schema)}."
+            )
 
         if key in self.data:
             return self.data[key]
@@ -112,6 +120,16 @@ class TableTemplateSettings(UserDict):
     def to_dict(self) -> dict:
         """Return a copy of the settings as a dictionary."""
         return deepcopy(self.data)
+
+
+def restore_ignored_settings(settings: Any) -> Any:
+    """Return the settings with those that `TableTemplateSettings` has ignored.
+
+    The template check then reports them, like the settings of a dictionary.
+    """
+    if isinstance(settings, TableTemplateSettings):
+        return {**settings._ignored, **settings.data}
+    return settings
 
 
 def _format_value(value, quote_char):

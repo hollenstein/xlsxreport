@@ -1,15 +1,29 @@
 from __future__ import annotations
 
 from collections import UserDict
+from collections.abc import Iterable
 from copy import deepcopy
 from typing import Any
 
 from xlsxreport.template.section import TemplateSection
-from xlsxreport.validate import check_section, raise_template_issues
+from xlsxreport.validate import (
+    check_named_section,
+    check_section,
+    raise_template_issues,
+    suggest_name,
+)
 
 
 class TableTemplateSections(UserDict):
-    """Container for table template section descriptions."""
+    """Container for table template section descriptions.
+
+    A section is selected by its name or by its index, which is its position in the
+    template. A negative index is counted from the end. `in` accepts only names.
+
+    Every method that selects a section raises a `KeyError` for a name and an
+    `IndexError` for an index that does not exist, and a `TypeError` if the key is
+    neither text nor a whole number.
+    """
 
     __marker = object()
 
@@ -21,17 +35,29 @@ class TableTemplateSections(UserDict):
             self.data[section_name] = _to_template_section(section_name, section_params)
 
     def __getitem__(self, key: str | int) -> TemplateSection:
-        if isinstance(key, str):
-            return self.data[key]
-        if isinstance(key, int):
-            return self.data[_get_section_name_from_position(self.data, key)]
-        raise TypeError(
-            f"Invalid section {key!r}. Use the name (text) or the index (a whole "
-            f"number) of a section, not {type(key).__name__}."
-        )
+        return self.data[_find_section_name(self.data, key)]
 
-    def __setitem__(self, key: str, item: dict | TemplateSection) -> None:
-        self.add(key, item)
+    def __setitem__(self, key: str | int, item: dict | TemplateSection) -> None:
+        """Add or replace a section.
+
+        A name that does not exist adds a new section. An index replaces the section at
+        this position, which keeps its name.
+
+        Raises:
+            IndexError: If there is no section at the index.
+            TypeError: If the key is neither a name nor an index.
+            TemplateError: If the parameters are not a valid section. The sections are
+                then left unchanged.
+        """
+        name = key if isinstance(key, str) else _find_section_name(self.data, key)
+        self.add(name, item)
+
+    def __delitem__(self, key: str | int) -> None:
+        del self.data[_find_section_name(self.data, key)]
+
+    def __ior__(self, other):
+        self.update(other)
+        return self
 
     def __repr__(self):
         if not self.data:
@@ -59,16 +85,43 @@ class TableTemplateSections(UserDict):
             to: The name of the section to move the `section` before, or the index that
                 the `section` has afterwards. A negative index is counted from the end,
                 so -1 makes it the last section.
-        """
-        if isinstance(section, int):
-            section_name = _get_section_name_from_position(self.data, section)
-        else:
-            section_name = section
 
-        if isinstance(to, int):
-            self.data = _move_key_to_position(self.data, section_name, to)
-        else:
-            self.data = _switch_key_positions(self.data, section_name, to)
+        Raises:
+            KeyError: If there is no section called `section` or `to`.
+            IndexError: If `section` or `to` is an index that is out of range.
+        """
+        section_name = _find_section_name(self.data, section)
+        if to == section_name:
+            return
+        names = [name for name in self.data if name != section_name]
+        names.insert(_find_insert_position(names, to), section_name)
+        self.data = {name: self.data[name] for name in names}
+
+    def get(self, key: str | int, default: Any = None) -> TemplateSection | Any:
+        """Return the indicated section, or `default` if there is no such section.
+
+        Args:
+            key: The name or index of the section.
+            default: The value to return if the section is not found. Defaults to None.
+        """
+        try:
+            return self[key]
+        except (KeyError, IndexError):
+            return default
+
+    def update(self, other: Any = (), /, **kwargs: Any) -> None:
+        """Add or replace several sections at once.
+
+        Args:
+            other: The sections by name, as a mapping or as key-value pairs.
+            **kwargs: Further sections.
+
+        Raises:
+            TemplateError: If any name is not text or any section is invalid. The
+                sections are then left unchanged.
+        """
+        changes = dict(other, **kwargs)
+        self.data.update(_to_checked_sections(changes, "The sections update"))
 
     def add(self, section_name: str, section: dict | TemplateSection) -> None:
         """Add a new section to the template or overwrite an existing section.
@@ -77,8 +130,16 @@ class TableTemplateSections(UserDict):
             section_name: The name of the new section.
             section: The parameters of the new section or a `TemplateSection`. The
                 template stores a copy of it.
+
+        Raises:
+            TemplateError: If the name is not text, or the parameters are not a valid
+                section. The sections are then left unchanged.
         """
-        self.data[section_name] = _to_template_section(section_name, section)
+        self.data.update(
+            _to_checked_sections(
+                {section_name: section}, f"The section {section_name!r}"
+            )
+        )
 
     def insert(
         self, section_name: str, section: dict | TemplateSection, to: str | int
@@ -94,25 +155,24 @@ class TableTemplateSections(UserDict):
                 the end, so -1 makes it the last section.
 
         Raises:
-            ValueError: If a section called `section_name` already exists, or if `to` is
-                not valid.
-            TemplateError: If the parameters are not a valid section. No section is
-                added.
+            ValueError: If a section called `section_name` already exists.
+            KeyError: If `to` is a name and there is no section with this name.
+            IndexError: If `to` is an index that is out of range.
+            TemplateError: If the name is not text, or the parameters are not a valid
+                section. No section is added.
         """
         if section_name in self.data:
             raise ValueError(
                 f"A section named {section_name!r} already exists. Choose another name "
                 "for the new section, or remove the existing section first."
             )
-        template_section = _to_template_section(section_name, section)
-        if isinstance(to, int):
-            self.data = _insert_item_at_position(
-                self.data, section_name, template_section, to
-            )
-        else:
-            self.data = _insert_item_before_key(
-                self.data, section_name, template_section, to
-            )
+        new_section = _to_checked_sections(
+            {section_name: section}, f"The section {section_name!r}"
+        )
+        names = list(self.data)
+        names.insert(_find_insert_position(names, to), section_name)
+        sections = {**self.data, **new_section}
+        self.data = {name: sections[name] for name in names}
 
     def duplicate(
         self,
@@ -133,11 +193,11 @@ class TableTemplateSections(UserDict):
                 so they can change the section category, for example `labels=['A']`.
 
         Raises:
-            KeyError: If there is no section called `name`.
-            ValueError: If a section called `new_name` already exists, or if `to` or the
-                index of the section to copy is not valid.
-            TemplateError: If the changes would make the copy invalid. No section is
-                added.
+            KeyError: If there is no section called `name` or `to`.
+            IndexError: If `name` or `to` is an index that is out of range.
+            ValueError: If a section called `new_name` already exists.
+            TemplateError: If the new name is not text, or the changes would make the
+                copy invalid. No section is added.
         """
         if new_name in self.data:
             raise ValueError(
@@ -158,22 +218,18 @@ class TableTemplateSections(UserDict):
             default: The value to return if the section is not found.
 
         Returns:
-            The removed section.
-        """
-        if isinstance(section, int):
-            try:
-                section_name = _get_section_name_from_position(self.data, section)
-            except ValueError:
-                if default is self.__marker:
-                    raise
-                return default
-        else:
-            if section not in self.data:
-                if default is self.__marker:
-                    raise KeyError(section)
-                return default
-            section_name = section
+            The removed section, or `default`.
 
+        Raises:
+            KeyError: If there is no section with this name and no `default` is given.
+            IndexError: If the index is out of range and no `default` is given.
+        """
+        try:
+            section_name = _find_section_name(self.data, section)
+        except (KeyError, IndexError):
+            if default is self.__marker:
+                raise
+            return default
         return self.data.pop(section_name)
 
     def remove(self, section: str | int) -> None:
@@ -181,13 +237,12 @@ class TableTemplateSections(UserDict):
 
         Args:
             section: The name or index of the section to remove.
-        """
-        if isinstance(section, int):
-            section_name = _get_section_name_from_position(self.data, section)
-        else:
-            section_name = section
 
-        del self.data[section_name]
+        Raises:
+            KeyError: If there is no section with this name.
+            IndexError: If the index is out of range.
+        """
+        del self[section]
 
     def copy(self) -> TableTemplateSections:
         """Return a copy that shares no sections with the original."""
@@ -210,78 +265,67 @@ def _to_template_section(name: str, section: dict | TemplateSection) -> Template
     return TemplateSection(section)
 
 
-def _get_section_position_from_name(sections: dict[str, Any], key: str) -> int:
-    if key not in sections:
-        raise ValueError(f"Invalid section name '{key}'")
-    return list(sections).index(key)
+def _to_checked_sections(sections: dict, subject: str) -> dict[str, TemplateSection]:
+    """Return copies of `sections`, or raise one `TemplateError` for all errors."""
+    issues = [
+        issue
+        for name, section in sections.items()
+        for issue in check_named_section(name, section)
+    ]
+    raise_template_issues(issues, subject)
+    return {
+        name: _to_template_section(name, section) for name, section in sections.items()
+    }
 
 
-def _get_section_name_from_position(sections: dict[str, Any], index: int) -> str:
-    if index < len(sections) * -1 or index > len(sections) - 1:
-        raise ValueError(f"Index {index} out of range")
-    return list(sections)[index]
+def _find_section_name(names: Iterable[str], key: str | int) -> str:
+    """Return the name of the section that a name or an index selects.
 
+    Args:
+        names: The names of the existing sections, in their order.
+        key: The name or index of a section.
 
-def _switch_key_positions(
-    _dict: dict[str, Any], key1: str, key2: str
-) -> dict[str, Any]:
-    """Move key1 in front of key2 in the dictionary."""
-    if key1 not in _dict:
-        raise ValueError(f"Invalid key '{key1}'")
-    if key2 not in _dict:
-        raise ValueError(f"Invalid key '{key2}'")
-    if key1 == key2:
-        return _dict
-    key_order = [k for k in _dict if k != key1]
-    index = list(key_order).index(key2)
-    key_order.insert(index, key1)
-    return {k: _dict[k] for k in key_order}
-
-
-def _move_key_to_position(
-    _dict: dict[str, Any], key: str, position: int
-) -> dict[str, Any]:
-    """Move the indicated key to the specified position in the dictionary."""
-    if key not in _dict:
-        raise ValueError(f"Invalid key '{key}'")
-    if position < len(_dict) * -1 or position > len(_dict) - 1:
-        raise ValueError(f"Index {position} out of range")
-
-    key_order = [k for k in _dict if k != key]
-    index = position if position >= 0 else len(_dict) + position
-    key_order.insert(index, key)
-    return {k: _dict[k] for k in key_order}
-
-
-def _insert_item_at_position(
-    _dict: dict[str, Any], key: str, value: Any, index: int
-) -> dict[str, Any]:
-    """Insert the key-value pair so that it has the specified index afterwards.
-
-    A negative index is counted from the end of the new dictionary, so -1 inserts the
-    key-value pair as the last entry.
+    Raises:
+        KeyError: If `key` is a name that does not exist.
+        IndexError: If `key` is an index that is out of range.
+        TypeError: If `key` is neither text nor a whole number.
     """
-    new_length = len(_dict) + 1
-    if index < -new_length or index >= new_length:
-        raise ValueError(f"Index {index} out of range")
-
-    index = index if index >= 0 else new_length + index
-    keys = list(_dict)
-    keys.insert(index, key)
-    values = list(_dict.values())
-    values.insert(index, value)
-    return dict(zip(keys, values, strict=True))
+    names = list(names)
+    if isinstance(key, str):
+        if key not in names:
+            raise KeyError(
+                f"The template has no section {key!r}.{suggest_name(key, names)}"
+            )
+        return key
+    return names[_check_index(key, len(names))]
 
 
-def _insert_item_before_key(
-    _dict: dict[str, Any], key: str, value: Any, old_key: str
-) -> dict[str, Any]:
-    """Insert the new key-value pair before the specified key in the dictionary."""
-    if old_key not in _dict:
-        raise ValueError(f"Invalid key '{old_key}'")
-    keys = list(_dict)
-    index = keys.index(old_key)
-    keys.insert(index, key)
-    values = list(_dict.values())
-    values.insert(index, value)
-    return dict(zip(keys, values, strict=True))
+def _find_insert_position(names: list[str], to: str | int) -> int:
+    """Return where to insert a section into `names` so that it ends up at `to`.
+
+    Args:
+        names: The names of the other sections, in their order.
+        to: The name of the section to insert before, or the index that the inserted
+            section has afterwards. The index -1 makes it the last section.
+    """
+    if isinstance(to, str):
+        return names.index(_find_section_name(names, to))
+    new_length = len(names) + 1
+    return _check_index(to, new_length) % new_length
+
+
+def _check_index(index: Any, length: int) -> int:
+    """Return `index` if it is a whole number that is valid for `length` sections."""
+    # True and False are integers in Python, but not meant as an index.
+    if isinstance(index, bool) or not isinstance(index, int):
+        raise TypeError(
+            f"Invalid section {index!r}. Use the name (text) or the index (a whole "
+            f"number) of a section, not {type(index).__name__}."
+        )
+    if not -length <= index < length:
+        valid = f"Use an index from {-length} to {length - 1}."
+        raise IndexError(
+            f"The section index {index} is out of range. "
+            f"{valid if length else 'The template has no sections.'}"
+        )
+    return index
