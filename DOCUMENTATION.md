@@ -292,7 +292,7 @@ Defines the minimum total width of the `section` in pixels, for example to make 
   - Type: `float`, at least `0`
 
 - `border`<br>
-If set to True, a thick border line is added to the left and right side of the section.
+If set to True, a medium border line is added to the left and right side of the section.
   - Type: `boolean`
   - Default: `False`
 

@@ -38,7 +38,7 @@ __all__ = [
     "UnusedKey",
 ]
 
-BORDER_TYPE: int = 2  # 2 = thick line, see xlsxwriter.format.Format().set_border()
+BORDER_TYPE: int = 2  # 2 = medium line, see xlsxwriter.format.Format().set_border()
 DEFAULT_FORMAT = {"num_format": "General"}
 REMAINING_COL_FORMAT = {"num_format": "General"}
 NAN_REPLACEMENT_SYMBOL = ""

@@ -36,6 +36,11 @@ from xlsxreport.validate import (
 class TableTemplate:
     """Representation of a table template and its configuration.
 
+    Create a template from dictionaries as in the example below, or load a template
+    file with `TableTemplate.load(get_template_path(name))`. The function
+    `xlsxreport.template_reference()` returns all settings and section parameters, and
+    the common properties of formats and conditional formats, with their descriptions.
+
     The template is checked like `xlsxreport validate` checks it, by all constructors
     (`TableTemplate`, `from_dict`, `from_yaml` and `load`). Two warnings are left
     to the compiler, which gives them when a table is compiled: format names that are
@@ -74,6 +79,24 @@ class TableTemplate:
             parameters for that format.
         settings: A mapping that contains settings for the table template. Each
             key-value pair represents a setting and its value.
+
+    Examples:
+        Create a template with one section, and then edit it:
+
+        >>> from xlsxreport import TableTemplate
+        >>> template = TableTemplate(
+        ...     sections={"Proteins": {"columns": ["Protein", "Gene"], "width": 90}},
+        ...     formats={"int": {"num_format": "0"}},
+        ... )
+        >>> template.sections["Proteins"]["width"] = 120
+        >>> template.sections["Counts"] = {"tag": "Spectral count", "format": "int"}
+        >>> template.sections.duplicate("Counts", "Intensity", tag="Intensity")
+        >>> template.formats["int"]["align"] = "center"
+        >>> template.settings["header_height"] = 60
+        >>> template.sections
+        [0] Proteins:  STANDARD section
+        [1] Counts:    TAG section
+        [2] Intensity: TAG section
     """
 
     def __init__(
@@ -274,7 +297,19 @@ class TableTemplate:
         self._settings = _to_checked_settings(main_sections["settings"])
 
     def save(self, filepath: str | os.PathLike[str]) -> None:
-        """Save the `TableTemplate` to a YAML file."""
+        """Save the `TableTemplate` to a YAML file.
+
+        Writes only the content of the template. If the template was loaded from a
+        file, the comments and the layout of that file are lost. Unknown settings and
+        unknown top-level keys, which give a warning on loading, are lost too.
+
+        Warning:
+            Replaces an existing file without asking. To keep the comments of a
+            template file, save to another path or edit the file by hand.
+
+        Args:
+            filepath: Path of the YAML file to write.
+        """
         with open(filepath, "w", encoding="utf-8") as file:
             yaml.dump(
                 self.to_dict(),

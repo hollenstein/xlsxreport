@@ -83,6 +83,7 @@
 - Errors about the columns of a table name their origin. `log2` on columns that are not numeric names the section and the columns. Repeated column names are reported as a problem of the table or of the `columns` of a section, with the section.
 - Warnings while a report is written name the report tab, as errors do.
 - `get_template_path` says where it searched for a template that it can't find, and suggests an available template with a similar name. `TableTemplate.load` and `check_template` point to `get_template_path` when the missing file has the name of an available template. All three still raise a `FileNotFoundError`.
+- Breaking: the section `unqiue_spectral_count` of the bundled template `fragpipe.yaml` is now named `unique_spectral_count`. Code that selects the section by its name has to use the new name. The report does not change.
 - `ReportBuilder` emits a `UserWarning` when the report path does not end in `.xlsx`.
 - When `ReportBuilder.close` fails with a `PermissionError` inside `xlsxwriter.exceptions.FileCreateError` (and the path is not a directory), it adds a note that the file may be open in Excel and that `close()` or `write_report()` can be called again.
 - `ReportBuilder.add_toc` now uses `"Table of contents"` as the heading instead of `"Table of content"`, and the tab no longer lists itself in the table of contents.

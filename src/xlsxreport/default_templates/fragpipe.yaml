@@ -63,7 +63,7 @@ sections:
     log2: True,
     border: True,
   }
-  unqiue_spectral_count: {
+  unique_spectral_count: {
     tag: "(?<!Combined).Unique Spectral Count$",
     format: "int",
     conditional_format: "count",

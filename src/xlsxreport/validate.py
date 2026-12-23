@@ -1,23 +1,8 @@
-"""Module for validation of table templates and their YAML file representation.
+"""Check of table templates and the classes of its result.
 
-Main API functions:
-- check_template(template: str | os.PathLike | Mapping | TableTemplate)
-  -> list[TemplateIssue]
-
-Used by `TableTemplate` and the classes of its parts, so that they check templates in
-the same way as `check_template`:
-- check_template_text(text: str) -> tuple[Any, list[TemplateIssue]]
-- check_template_document(document: Any) -> list[TemplateIssue]
-- check_section_references(sections, formats, conditional_formats, settings)
-  -> list[TemplateIssue]
-- check_named_section(name: Hashable, section: Any) -> list[TemplateIssue]
-- check_section(section: Any) -> list[TemplateIssue]
-- check_setting(name: Any, value: Any) -> list[TemplateIssue]
-- check_formats(formats: Mapping) -> list[TemplateIssue]
-- check_conditional_formats(formats: Mapping) -> list[TemplateIssue]
-- raise_template_issues(issues: list[TemplateIssue], subject: str, stacklevel: int)
-  -> None
-- suggest_name(name: Any, known_names: Iterable) -> str
+`xlsxreport.check_template` returns the errors and warnings of a template file, a
+mapping or a `TableTemplate` as a list of `TemplateIssue`s. The `IssueLevel` of an issue
+says whether it is an error or a warning.
 """
 
 from __future__ import annotations

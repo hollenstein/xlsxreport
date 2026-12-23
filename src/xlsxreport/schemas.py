@@ -809,7 +809,7 @@ OPTIONAL_SECTION_PARAMS: dict[str, dict] = {
         "default": False,
         "meta": {
             "description": (
-                "If true, a thick border is drawn at the left and right side of the "
+                "If true, a medium border is drawn at the left and right side of the "
                 "section. In a comparison section, it applies to each comparison group."
             )
         },
@@ -820,7 +820,8 @@ OPTIONAL_SECTION_PARAMS: dict[str, dict] = {
         "meta": {
             "description": (
                 "If true, the columns are written but grouped and hidden. They can be "
-                "expanded in Excel."
+                "expanded in Excel. Adjacent hidden sections form one group, so they "
+                "can only be expanded together."
             )
         },
     },

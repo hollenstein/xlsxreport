@@ -1,3 +1,11 @@
+"""Lookup of template files and the class that describes them.
+
+`xlsxreport.list_templates` returns the templates that can be used by name as
+`TemplateFile`s, and `xlsxreport.get_template_path` returns the path of one template.
+Templates are found in the user app data directory and among the default templates that
+are bundled with the package.
+"""
+
 from __future__ import annotations
 
 import errno
@@ -147,15 +155,19 @@ def read_template_text(filepath: str | os.PathLike[str]) -> str:
 
 
 def list_templates() -> list[TemplateFile]:
-    """Return the templates that can be used by filename, sorted by filename.
+    """Return the templates that can be used by name, sorted by name.
+
+    The name of a template is its filename with the extension, for example
+    `'maxquant.yaml'`. Pass `TemplateFile.name` to `get_template_path`, or load the file
+    directly with `TableTemplate.load(template.path)`.
 
     Lists the templates in the user app data directory and the default templates
     bundled with the package. A user template replaces a bundled template with the
-    same filename, as in `get_template_path`, so each filename is listed once.
+    same name, as in `get_template_path`, so each name is listed once.
 
     Returns:
-        One `TemplateFile` per filename, with the file that `get_template_path` finds
-        for that filename.
+        One `TemplateFile` per name, with the path that `get_template_path` returns
+        for that name.
     """
     templates = {
         path.name: TemplateFile(path.name, path.as_posix(), "bundled")
