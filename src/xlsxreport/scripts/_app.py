@@ -19,6 +19,7 @@ from typing import TextIO
 from cyclopts import App, CycloptsError, Parameter
 
 from xlsxreport import __version__, get_template_path, list_templates
+from xlsxreport.compiler import TableMatch
 from xlsxreport.validate import IssueLevel, TemplateIssue
 
 PATH_STYLE = "yellow"
@@ -105,6 +106,23 @@ def echo_template_issues(issues: list[TemplateIssue]) -> None:
     for issue in issues:
         location = ".".join(str(part) for part in issue.path) or "template"
         echo_issue(issue.level, location, issue.message)
+
+
+def get_match_warnings(table_match: TableMatch) -> list[str]:
+    """Return the warnings about how a template fits a table."""
+    if any(section.matched for section in table_match.sections):
+        return []
+    return ["The template matches no column of the table."]
+
+
+def table_match_to_dict(table_match: TableMatch) -> dict[str, object]:
+    """Return the `table_match` object of the JSON output, including the warnings."""
+    return {
+        "sections": table_match.sections,
+        "unused_columns": table_match.unused_columns,
+        "unused_columns_appended": table_match.unused_columns_appended,
+        "warnings": get_match_warnings(table_match),
+    }
 
 
 def resolve_template_path(template: str, *, param_name: str = "TEMPLATE") -> str:

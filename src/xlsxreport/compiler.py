@@ -206,6 +206,7 @@ class SectionMatch:
         name: Name of the template section.
         kind: Kind of the section, either `'standard section'`, `'tag section'`,
             `'label tag section'` or `'comparison section'`.
+        tag: The `tag` of the section. Empty for a standard section, which has none.
         matched: Columns that the section writes, in the order of the report. The
             columns of all groups of a comparison section are listed together.
         unmatched: Entries of the section for which the table has no column. A
@@ -220,6 +221,7 @@ class SectionMatch:
 
     name: str
     kind: str
+    tag: str
     matched: tuple[MatchedColumn, ...]
     unmatched: tuple[UnmatchedColumn, ...]
     taken: tuple[TakenColumn, ...]
@@ -228,9 +230,8 @@ class SectionMatch:
     def __str__(self) -> str:
         noun = "column" if len(self.matched) == 1 else "columns"
         title = f"Section {self.name} ({self.kind}): {len(self.matched)} {noun}"
-        is_tag_section = self.kind == SECTION_KIND_NAMES[SectionCategory.TAG]
-        if is_tag_section and not self.matched and not self.taken:
-            title += " (no column matches the tag)"
+        if not self.matched:
+            title += f" ({self._explain_empty()})"
         lines = [title]
         for column in self.matched:
             supheader = f", supheader {column.supheader!r}" if column.supheader else ""
@@ -251,6 +252,24 @@ class SectionMatch:
                 "of the section"
             )
         return "\n".join(lines)
+
+    def _explain_empty(self) -> str:
+        """Return the reason why the section writes no columns."""
+        if self.taken and self.unmatched:
+            return "its columns are not in the table or already in an earlier section"
+        if self.taken:
+            return "its columns are already in an earlier section"
+        # Not the repr, which would double each backslash of a regular expression.
+        tag = f"the tag '{self.tag}'"
+        if self.kind == SECTION_KIND_NAMES[SectionCategory.TAG]:
+            return f"no column matches {tag}"
+        if self.kind == SECTION_KIND_NAMES[SectionCategory.LABEL_TAG]:
+            return f"no column matches {tag} and one of the labels"
+        if self.kind == SECTION_KIND_NAMES[SectionCategory.COMPARISON]:
+            return f"no column contains {tag} and one of the entries of 'columns'"
+        if self.unmatched:
+            return "none of its columns is in the table"
+        return "its list of columns is empty"
 
     def _repr_pretty_(self, printer, cycle: bool) -> None:
         """Show the readable text in IPython and Jupyter notebooks."""
@@ -307,7 +326,11 @@ class TableMatch:
                 else "not written"
             )
             unused += f", {usage}: {_join_names(self.unused_columns)}"
-        return "\n".join([*(str(section) for section in self.sections), unused])
+        lines = [str(section) for section in self.sections]
+        empty_sections = format_empty_sections(self)
+        if empty_sections:
+            lines.append(empty_sections)
+        return "\n".join([*lines, unused])
 
     def _repr_pretty_(self, printer, cycle: bool) -> None:
         """Show the readable text in IPython and Jupyter notebooks."""
@@ -666,6 +689,7 @@ def match_columns(table: pd.DataFrame, template: TableTemplate) -> TableMatch:
             SectionMatch(
                 name=name,
                 kind=SECTION_KIND_NAMES[section.category],
+                tag=section.to_dict().get("tag", ""),
                 matched=tuple(matched[name]),
                 unmatched=tuple(_find_unmatched_columns(table.columns, section)),
                 taken=tuple(dict.fromkeys(taken[name])),
@@ -681,6 +705,24 @@ def match_columns(table: pd.DataFrame, template: TableTemplate) -> TableMatch:
         unused_columns=tuple(c for c in table.columns if c not in used_columns),
         unused_columns_appended=bool(template.settings["append_remaining_columns"]),
     )
+
+
+def format_empty_sections(table_match: TableMatch) -> str:
+    """Return a line that names the sections without columns.
+
+    Args:
+        table_match: The match of a template with a table.
+
+    Returns:
+        The number and the names of the sections that write no columns, or an empty text
+        if every section writes at least one column.
+    """
+    sections = table_match.sections
+    empty = [section.name for section in sections if not section.matched]
+    if not empty:
+        return ""
+    names = _join_names(empty, limit=len(empty))
+    return f"Empty sections: {len(empty)} of {len(sections)}: {names}"
 
 
 def compile_sections(

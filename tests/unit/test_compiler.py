@@ -1138,15 +1138,32 @@ class TestMatchColumns:
             "Section ids (standard section): 1 column",
             "  Gene -> Gene",
             "  Not in the table: Protein ID (did you mean 'Protein IDs'?)",
-            "Section typo (tag section): 0 columns (no column matches the tag)",
-            "Section taken (tag section): 0 columns",
+            "Section typo (tag section): 0 columns (no column matches the tag '^Itensity')",
+            "Section taken (tag section): 0 columns (its columns are already in an earlier section)",
             "  Already in section ids: Gene",
             "  No effect: column_format of 'Gen', which is not a column of the section",
             "Section stats (comparison section): 1 column",
             "  P a vs b -> P, supheader 'a vs b'",
             "  Not in the table: FC (comparison 'a vs b')",
+            "Empty sections: 2 of 4: 'typo', 'taken'",
             "Not in any section: 2 table columns, appended as hidden columns: 'Protein IDs', 'Extra'",
         ]
+
+    @pytest.mark.parametrize(
+        "section, reason",
+        [
+            ({"columns": ["Gone"]}, "none of its columns is in the table"),
+            ({"columns": []}, "its list of columns is empty"),
+            ({"columns": ["ID", "Gone"]}, "not in the table or already in an earlier section"),
+            ({"tag": r"^\d+ Int"}, r"the tag '^\d+ Int'"),
+            ({"tag": "^Int", "labels": ["A"]}, "the tag '^Int' and one of the labels"),
+            ({"tag": " vs ", "columns": ["P"]}, "the tag ' vs ' and one of the entries"),
+        ],
+    )
+    def test_text_explains_each_empty_section(self, section, reason):
+        template = TableTemplate(sections={"First": {"columns": ["ID"]}, "Empty": section})
+        match = compiler.match_columns(pd.DataFrame(columns=["ID"]), template)
+        assert reason in str(match.section("Empty")).splitlines()[0]
 
     @pytest.mark.parametrize(
         "section, expected",

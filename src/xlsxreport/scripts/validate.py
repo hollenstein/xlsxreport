@@ -21,8 +21,10 @@ from xlsxreport.scripts._app import (
     echo_template_issues,
     format_count,
     format_path,
+    get_match_warnings,
     handle_template_read_errors,
     resolve_template_path,
+    table_match_to_dict,
 )
 from xlsxreport.scripts._io import read_table
 from xlsxreport.validate import IssueLevel, TemplateIssue
@@ -45,11 +47,14 @@ and finally the default templates bundled with the package.
 
     With --table, also shows which columns of the table each section of the \
 template writes, and with which header. Template columns that the table does not \
-have are not an error, but a template that matches no column at all gives a \
-warning. If the template has errors, the table is not read.
+have and sections without columns are shown, but they are neither an error nor a \
+warning. A template that matches no column at all gives a warning. If the template \
+has errors, the table is not read. A long list of table columns that no section \
+writes is shortened, use --json to get all of them.
 
     Exits with 1 if the template has errors, or with --strict also if there are \
-warnings.
+warnings. Use --strict in scripts: a template that matches no column of the table \
+is only a warning here, but 'xlsxreport compile' usually writes no report for it.
 
     With --json, the output is an object with two keys:
 
@@ -76,6 +81,7 @@ false if they are not written
 
       name         name of the section
       kind         kind of the section, for example "tag section"
+      tag          tag of the section, or an empty text for a standard section
       matched      list of the columns that the section writes
       unmatched    list of the columns or labels not in the table
       taken        list of the columns that an earlier section already writes
@@ -108,21 +114,25 @@ its column names are used.
     has_errors = any(issue.level is IssueLevel.ERROR for issue in issues)
 
     table_match = None
-    match_warnings: list[str] = []
     if table is not None and not has_errors:
         table_match = _match_table(table, sep, template_path)
-        if not any(section.matched for section in table_match.sections):
-            match_warnings.append("The template matches no column of the table.")
+
+    has_warnings = bool(issues or (table_match and get_match_warnings(table_match)))
 
     if as_json:
-        _echo_json_result(issues, table_match, match_warnings)
+        match_data = table_match_to_dict(table_match) if table_match else None
+        echo_json({"issues": issues, "table_match": match_data})
     else:
         _echo_issues(template_path, issues)
         if table is not None and table_match is not None:
-            _echo_table_match(table, table_match, match_warnings)
-        if strict and not has_errors and (issues or match_warnings):
+            _echo_table_match(table, table_match)
+        elif table is not None:
+            echo("The table was not compared, because the template has errors.")
+        elif not has_errors:
+            echo("Use --table TABLE to check how the template fits a table.")
+        if strict and not has_errors and has_warnings:
             echo("Warnings count as errors with --strict.")
-    return int(has_errors or (strict and bool(issues or match_warnings)))
+    return int(has_errors or (strict and has_warnings))
 
 
 def _match_table(
@@ -142,22 +152,6 @@ def _match_table(
         ) from error
 
 
-def _echo_json_result(
-    issues: list[TemplateIssue],
-    table_match: TableMatch | None,
-    match_warnings: list[str],
-) -> None:
-    match_data = None
-    if table_match is not None:
-        match_data = {
-            "sections": table_match.sections,
-            "unused_columns": table_match.unused_columns,
-            "unused_columns_appended": table_match.unused_columns_appended,
-            "warnings": match_warnings,
-        }
-    echo_json({"issues": issues, "table_match": match_data})
-
-
 def _echo_issues(template_path: str, issues: list[TemplateIssue]) -> None:
     echo("Validating YAML template file: ", (format_path(template_path), PATH_STYLE))
     echo_template_issues(issues)
@@ -171,23 +165,9 @@ def _echo_issues(template_path: str, issues: list[TemplateIssue]) -> None:
         echo("Template is valid for Excel report generation.")
 
 
-def _echo_table_match(
-    table: pathlib.Path, table_match: TableMatch, match_warnings: list[str]
-) -> None:
+def _echo_table_match(table: pathlib.Path, table_match: TableMatch) -> None:
     echo()
     echo("Comparing with the columns of table file: ", (format_path(table), PATH_STYLE))
-    for message in match_warnings:
+    for message in get_match_warnings(table_match):
         echo_issue(IssueLevel.WARNING, "table", message)
-    for section in table_match.sections:
-        echo(f"Section {section.name}: {format_count(len(section.matched), 'column')}")
-        for column in section.matched:
-            echo(f"  {column.name} -> {column.header}")
-        for column in section.unmatched:
-            similar = ", ".join(repr(name) for name in column.similar_columns)
-            suggestion = f" (did you mean {similar}?)" if similar else ""
-            comparison = f" ({column.comparison})" if column.comparison else ""
-            echo(f"  Not in the table: {column.name}{comparison}{suggestion}")
-    unused_columns = table_match.unused_columns
-    echo(f"Not in any section: {format_count(len(unused_columns), 'table column')}")
-    for name in unused_columns:
-        echo(f"  {name}")
+    echo(str(table_match))

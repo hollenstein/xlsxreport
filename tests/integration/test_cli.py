@@ -21,7 +21,8 @@ import yaml
 
 import xlsxreport
 import xlsxreport.appdir
-from xlsxreport import template_reference
+from xlsxreport import TableTemplate, match_columns, template_reference
+from xlsxreport.exceptions import TemplateWarning
 from xlsxreport.schemas import DEFAULT_SETTINGS, SectionCategory, identify_section_category
 from xlsxreport.scripts import _app
 from xlsxreport.scripts.cli import main
@@ -314,9 +315,31 @@ class TestCompileCommand:
         )
         result = run_cli("compile", small_table, small_template)
         assert result.exit_code == 0, result.stderr
-        assert (
-            "Matched 2 sections with 2 columns. Not found: 3 template columns. Not in any section: 1 table column."
-        ) in result.stdout
+        summary = "Matched 2 sections with 2 columns. Not found: 3 template columns."
+        lines = result.stdout.splitlines()
+        assert f"{summary} Not written: 1 table column." in lines
+        assert lines[-1].startswith("Empty sections: 1 of 3: 'empty'.")
+
+        with small_template.open("a", encoding="utf-8") as file:
+            file.write("settings: {append_remaining_columns: true}\n")
+        result = run_cli("compile", small_table, small_template)
+        assert f"{summary} Appended as hidden columns: 1 table column." in result.stdout.splitlines()
+
+    @pytest.mark.parametrize("options, suffix, rows", [([], "report", 2), (["--nrows", "1"], "preview", 1)])
+    def test_json_holds_the_report_and_the_same_match_as_validate(self, run_cli, tmp_path, options, suffix, rows):
+        table = tmp_path / "table.csv"
+        table.write_text("ID,Value\n1,2\n3,4\n", encoding="utf-8")
+        template = tmp_path / "template.yaml"
+        template.write_text("sections: {ids: {columns: [ID]}, empty: {tag: ^Gone}}\n", encoding="utf-8")
+        result = run_cli("compile", table, template, "--json", *options)
+        assert (result.exit_code, result.stderr) == (0, "")
+        report_path = tmp_path / f"table.{suffix}.xlsx"
+        assert report_path.exists()
+        validated = json.loads(run_cli("validate", template, "--table", table, "--json").stdout)
+        assert json.loads(result.stdout) == {
+            "report": {"path": report_path.as_posix(), "rows": rows, "preview": bool(options)},
+            "table_match": validated["table_match"],
+        }
 
     def test_finds_template_by_name_in_the_appdir(self, run_cli, table, appdir, monkeypatch):
         appdir.mkdir()
@@ -334,6 +357,12 @@ class TestValidateCommand:
         result = run_cli("validate", template_name, *options)
         assert result.exit_code == 0, result.stdout
         assert "Template is valid" in result.stdout
+
+    def test_only_a_usable_template_gets_a_hint_to_compare_a_table(self, run_cli, tmp_path):
+        broken = tmp_path / "broken.yaml"
+        broken.write_text("sections: [unclosed", encoding="utf-8")
+        assert "--table" in run_cli("validate", TEMPLATE).stdout
+        assert "--table" not in run_cli("validate", broken).stdout
 
     def test_missing_template_exits_with_2(self, run_cli):
         result = run_cli("validate", "missing.yaml")
@@ -398,16 +427,20 @@ class TestValidateCommandWithTable:
         )
         return path
 
-    def test_shows_matched_missing_and_unused_columns(self, run_cli, fit_template, fit_table):
+    def test_shows_the_text_of_the_match(self, run_cli, fit_template, fit_table):
         result = run_cli("validate", fit_template, "--table", fit_table)
         assert result.exit_code == 0, result.stderr
-        lines = [line.strip() for line in result.stdout.splitlines()]
-        assert "Protein ID -> Protein ID" in lines
-        assert "Intensity A -> A" in lines
-        assert "Not in the table: Protein IDs (did you mean 'Protein ID'?)" in lines
-        assert "Not in the table: Unknown" in lines
-        assert lines[-1] == "Extra"
+        with pytest.warns(TemplateWarning, match="groups"):
+            template = TableTemplate.load(fit_template)
+        assert result.stdout.endswith(f"\n{match_columns(pd.read_csv(fit_table), template)}\n")
         assert "secret" not in result.stdout
+
+    def test_empty_section_does_not_fail_with_strict(self, run_cli, tmp_path, fit_table):
+        template = tmp_path / "empty.yaml"
+        template.write_text("sections: {ids: {columns: [Protein ID]}, empty: {tag: ^Gone}}\n", encoding="utf-8")
+        result = run_cli("validate", template, "--table", fit_table, "--strict")
+        assert result.exit_code == 0, result.stderr
+        assert "'^Gone'" in result.stdout
 
     def test_json_holds_issues_and_table_match(self, run_cli, fit_template, fit_table):
         result = run_cli("validate", fit_template, "--table", fit_table, "--json")
@@ -419,6 +452,7 @@ class TestValidateCommandWithTable:
                 {
                     "name": "ids",
                     "kind": "standard section",
+                    "tag": "",
                     "matched": [{"name": "Protein ID", "header": "Protein ID", "supheader": ""}],
                     "unmatched": [
                         {"name": "Protein IDs", "similar_columns": ["Protein ID"], "comparison": ""},
@@ -430,6 +464,7 @@ class TestValidateCommandWithTable:
                 {
                     "name": "values",
                     "kind": "tag section",
+                    "tag": "^Intensity |^Protein",
                     "matched": [{"name": "Intensity A", "header": "A", "supheader": ""}],
                     "unmatched": [],
                     "taken": [{"name": "Protein ID", "section": "ids"}],
@@ -467,6 +502,7 @@ class TestValidateCommandWithTable:
         result = run_cli(*args)
         assert (result.exit_code, result.stderr) == (1, "")
         assert "Invalid YAML at line 1" in result.stdout
+        assert "not compared" in result.stdout
         result = run_cli(*args, "--json")
         assert (result.exit_code, result.stderr) == (1, "")
         output = json.loads(result.stdout)
