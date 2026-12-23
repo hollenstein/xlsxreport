@@ -277,19 +277,9 @@ class TestCheckTemplate:
                 "uses the format ['float', 'bold']",
             ),
             (
-                {"formats": {"bad": {"not_a_property": 1}}},
+                {"formats": {"bad": {"bold": "no", "align": None}}},
                 ("formats", "bad"),
                 "whole format is ignored",
-            ),
-            (
-                {"sections": {"A": {"columns": ["a"], "header_format": {"not_a_property": 1}}}},
-                ("sections", "A", "header_format"),
-                "not accepted by xlsxwriter",
-            ),
-            (
-                {"sections": {"A": {"tag": "a", "supheader_format": {"not_a_property": 1}}}},
-                ("sections", "A", "supheader_format"),
-                "not accepted by xlsxwriter",
             ),
             (
                 {"conditional_formats": {"bad": {"type": "unknown_type"}}},
@@ -317,6 +307,39 @@ class TestCheckTemplate:
         issues = check_template(document)
         assert any(fragment in message for message in issues_at(issues, WARNING, path))
         assert not any(issue.level is ERROR for issue in issues)
+
+    @pytest.mark.parametrize(
+        "place, path",
+        [
+            (lambda fmt: {"formats": {"F": fmt}}, ("formats", "F")),
+            (
+                lambda fmt: {"sections": {"A": {"columns": ["a"], "header_format": fmt}}},
+                ("sections", "A", "header_format"),
+            ),
+            (
+                lambda fmt: {"sections": {"A": {"tag": "a", "supheader_format": fmt}}},
+                ("sections", "A", "supheader_format"),
+            ),
+        ],
+        ids=["formats", "header_format", "supheader_format"],
+    )
+    @pytest.mark.parametrize(
+        "description, fragments",
+        [
+            ({"colr": "red", "bold": True}, ["Unknown property 'colr'. Did you mean 'color'?"]),
+            ({"valign": "center"}, ["Invalid value 'center' for property 'valign'. Did you mean 'vcenter'?"]),
+            ({"bold": "no"}, ["Invalid value 'no' for property 'bold'"]),
+            ({"underline": 3, "border": -1}, ["for property 'underline'", "for property 'border'"]),
+            ({"locked": False, "size": 9, "diag_type": 1}, []),
+            ({"align": "Centre", "valign": "VCENTRE", "border": True, "bold": 1, "underline": None}, []),
+            ({"align": "vcenter"}, []),
+        ],
+    )
+    def test_names_wrong_properties_in_every_place(self, place, path, description, fragments):
+        issues = check_template(place(description))
+        messages = issues_at(issues, WARNING, path)
+        assert len(issues) == len(messages) == len(fragments)
+        assert all(fragment in message for fragment, message in zip(fragments, messages, strict=True))
 
     def test_raises_file_not_found_for_missing_file(self, tmp_path):
         with pytest.raises(FileNotFoundError):

@@ -29,11 +29,15 @@ from typing import Any
 import cerberus  # type: ignore
 import xlsxwriter  # type: ignore
 import yaml
+from xlsxwriter.format import Format  # type: ignore
 
 from xlsxreport.exceptions import TemplateError, TemplateWarning
 from xlsxreport.schemas import (
     CONDITIONAL_FORMAT_SCALE_TYPES,
+    FORMAT_PROPERTIES,
+    FORMAT_PROPERTY_ALIASES,
     MAIN_SECTIONS,
+    OTHER_FORMAT_VALUES,
     SECTION_CATEGORY_SCHEMAS,
     SECTION_KIND_NAMES,
     SETTINGS_SCHEMA,
@@ -304,7 +308,8 @@ def check_formats(formats: Mapping) -> list[TemplateIssue]:
     """Check the names and descriptions of formats.
 
     Each description is written to a small in-memory workbook that is then closed.
-    Unknown properties are warnings; any other error from xlsxwriter is an error.
+    Unknown properties and values that a property does not have are warnings; an error
+    from xlsxwriter that prevents writing the report is an error.
 
     Args:
         formats: The format descriptions by name.
@@ -649,7 +654,7 @@ def _section_header_format_issues(sections: Mapping) -> list[TemplateIssue]:
 
 
 def _test_format_description(description: Mapping) -> list[tuple[IssueLevel, str]]:
-    """Write a format description to an in-memory workbook and close it."""
+    """Check the properties and write the description to an in-memory workbook."""
     unhashable_issues: list[tuple[IssueLevel, str]] = []
     for prop, value in description.items():
         if not isinstance(value, Hashable):
@@ -663,6 +668,10 @@ def _test_format_description(description: Mapping) -> list[tuple[IssueLevel, str
     if unhashable_issues:
         return unhashable_issues
 
+    property_issues = [
+        (IssueLevel.WARNING, f": {message}")
+        for message in _describe_wrong_properties(description)
+    ]
     workbook = xlsxwriter.Workbook(BytesIO(), {"in_memory": True})
     worksheet = workbook.add_worksheet()
     with warnings.catch_warnings(record=True) as caught:
@@ -672,7 +681,7 @@ def _test_format_description(description: Mapping) -> list[tuple[IssueLevel, str
                 cell_format = workbook.add_format(description)
             except AttributeError as error:
                 workbook.close()
-                return [
+                return property_issues or [
                     (
                         IssueLevel.WARNING,
                         f" is not accepted by xlsxwriter ({error}), so the whole "
@@ -689,11 +698,56 @@ def _test_format_description(description: Mapping) -> list[tuple[IssueLevel, str
                     f"{error}",
                 )
             ]
-    return [
+    return property_issues + [
         (IssueLevel.WARNING, f": {warning.message}")
         for warning in caught
         if issubclass(warning.category, UserWarning)
     ]
+
+
+def _describe_wrong_properties(description: Mapping) -> list[str]:
+    """Describe unknown format properties and values that a property does not have.
+
+    Only properties with a fixed list of values and yes or no properties are checked. A
+    property that xlsxwriter accepts but `FORMAT_PROPERTIES` lacks is not wrong. An
+    empty value leaves a property unset, except `align` and `valign`, for which
+    xlsxwriter accepts only text.
+    """
+    messages: list[str] = []
+    for prop, value in description.items():
+        if not isinstance(prop, str):
+            continue
+        if not hasattr(Format, f"set_{prop}"):
+            known_names = (*FORMAT_PROPERTIES, *FORMAT_PROPERTY_ALIASES)
+            messages.append(
+                f"Unknown property {prop!r}.{_suggest_name(prop, known_names)} The "
+                "whole format is ignored."
+            )
+            continue
+
+        rules = FORMAT_PROPERTIES.get(prop, {})
+        is_boolean = rules.get("type") == "boolean"
+        allowed = (True, False) if is_boolean else rules.get("allowed")
+        needs_text = rules.get("type") == "string"
+        if allowed is None or (value is None and not needs_text):
+            continue
+        is_text = isinstance(value, str)
+        accepted = (*allowed, *OTHER_FORMAT_VALUES.get(prop, ()))
+        if (value.lower() if is_text else value) in accepted:
+            continue
+        suggestion = ""
+        if is_text and needs_text:
+            suggestion = _suggest_name(value.lower(), rules["allowed"])
+        if is_boolean:
+            allowed_text = "true or false, without quotes"
+        else:
+            allowed_text = f"one of {', '.join(repr(item) for item in allowed)}"
+        messages.append(
+            f"Invalid value {value!r} for property {prop!r}.{suggestion} Must be "
+            f"{allowed_text}."
+            f"{'' if is_text or not needs_text else ' The whole format is ignored.'}"
+        )
+    return messages
 
 
 def _check_conditional_format_description(

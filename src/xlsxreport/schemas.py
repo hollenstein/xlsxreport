@@ -93,8 +93,8 @@ def _border_side_color(side: str) -> dict[str, Any]:
     }
 
 
-# The rule `allowed` lists the values to show to users. XlsxWriter also accepts other
-# spellings, for example 'centre' for `align`, and vertical alignments in `align`.
+# The rule `allowed` lists the values to show to users. XlsxWriter also accepts the
+# values in `OTHER_FORMAT_VALUES`.
 FORMAT_PROPERTIES: dict[str, dict[str, Any]] = {
     "num_format": {
         "type": "string",
@@ -306,6 +306,24 @@ FORMAT_PROPERTIES: dict[str, dict[str, Any]] = {
         for side in ("top", "bottom", "left", "right")
     },
 }
+
+OTHER_FORMAT_VALUES: dict[str, tuple[str, ...]] = {
+    "align": (
+        "centre",
+        "centre_across",
+        "justify_distributed",
+        "top",
+        "vcenter",
+        "vcentre",
+        "bottom",
+        "vjustify",
+        "vdistributed",
+    ),
+    "valign": ("vcentre",),
+}
+
+# Other names that XlsxWriter accepts for `font_color`, `font_name` and `font_size`.
+FORMAT_PROPERTY_ALIASES: tuple[str, ...] = ("color", "font", "size")
 
 SPECIAL_FORMATS: dict[str, dict[str, Any]] = {
     "header": {

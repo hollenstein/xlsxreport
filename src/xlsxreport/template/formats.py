@@ -42,8 +42,9 @@ class TableTemplateFormats(UserDict):
                 unchanged.
 
         Warns:
-            TemplateWarning: For unknown format properties or unsupported conditional
-                format types without a nested `format`.
+            TemplateWarning: For unknown format properties, values that a property does
+                not have, or unsupported conditional format types without a nested
+                `format`.
         """
         raise_template_issues(self._check({key: item}), f"The {self._label} {key!r}")
         self.data[key] = deepcopy(dict(item))
@@ -61,8 +62,9 @@ class TableTemplateFormats(UserDict):
                 unchanged.
 
         Warns:
-            TemplateWarning: For unknown format properties or unsupported conditional
-                format types without a nested `format`.
+            TemplateWarning: For unknown format properties, values that a property does
+                not have, or unsupported conditional format types without a nested
+                `format`.
         """
         changes = dict(other, **kwargs)
         raise_template_issues(self._check(changes), f"The {self._label} update")
