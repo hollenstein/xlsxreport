@@ -274,6 +274,26 @@ def test_eval_comparison_groups_extracts_correct_values():
     assert comparison_groups == ["ex1 vs ex2", "ex1 vs EX3"]
 
 
+@pytest.mark.parametrize("entries", [["P-value", "Adj. P-value"], ["Adj. P-value", "P-value"]])
+@pytest.mark.parametrize(
+    "columns",
+    [
+        ["a vs b P-value", "a vs b Adj. P-value", "a vs c P-value", "a vs c Adj. P-value"],
+        ["a vs b Adj. P-value", "a vs b P-value", "a vs c Adj. P-value", "a vs c P-value"],
+        ["P-value a vs b", "Adj. P-value a vs b", "P-value a vs c", "Adj. P-value a vs c"],
+        ["Adj. P-value a vs b", "P-value a vs b", "Adj. P-value a vs c", "P-value a vs c"],
+    ],
+)
+def test_eval_comparison_groups_with_overlapping_comparison_types(entries, columns):
+    section_template = {"tag": " vs ", "columns": entries}
+    assert compiler.eval_comparison_groups(columns, section_template) == ["a vs b", "a vs c"]
+
+
+def test_eval_comparison_groups_with_comparison_type_in_condition():
+    section_template = {"tag": " vs ", "columns": ["P", "Ctrl"]}
+    assert "Ctrl vs B" in compiler.eval_comparison_groups(["P Ctrl vs B"], section_template)
+
+
 class TestEvalComparisonGroupColumns:
     def test_correct_columns_are_selected(self):
         section_template = {
@@ -1036,7 +1056,7 @@ class TestMatchColumns:
         [
             (["P-value a vs b", "Adj. P-value a vs b", "P-value a vs c"], [("Adj. P-value", "a vs c")]),
             (["P-value a vs b", "Adj. P-value a vs b"], []),
-            (["a vs b P-value", "a vs b Adj. P-value"], []),
+            (["a vs b Adj. P-value", "a vs b P-value"], []),
             (["P-value"], [("P-value", ""), ("Adj. P-value", "")]),
         ],
     )

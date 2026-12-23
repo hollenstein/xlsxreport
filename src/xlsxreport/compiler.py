@@ -935,15 +935,23 @@ def eval_comparison_groups(
         `section_template` by "tag" and one of the substrings specified by "columns".
         Comparison groups are extracted by removing the `section_template["columns"]`
         substrings from the column name and stripping whitespace characters from the
-        result. Each comparison group name is extracted only once.
+        result. A substring that is part of a longer one is not removed from a column
+        name that contains the longer one, for example `'P-value'` from
+        `'a vs b Adj. P-value'`. Each comparison group name is extracted only once.
     """
     comparison_tag = section_template["tag"]
     comparison_columns = [col for col in columns if comparison_tag in col]
 
     comparison_groups = []
     for column_tag in section_template["columns"]:
-        matched_columns = [col for col in comparison_columns if column_tag in col]
-        for column in matched_columns:
+        longer_tags = [
+            tag
+            for tag in section_template["columns"]
+            if column_tag in tag and column_tag != tag
+        ]
+        for column in comparison_columns:
+            if column_tag not in column or any(tag in column for tag in longer_tags):
+                continue
             putative_group = column.replace(column_tag, "").strip(WHITESPACE_CHARS)
             if putative_group and putative_group not in comparison_groups:
                 comparison_groups.append(putative_group)
@@ -1362,9 +1370,9 @@ def _find_unmatched_columns(
             column_tags = eval_comparison_group_column_tags(
                 columns, section_template, group
             )
-            # An entry that is part of another one, such as "P-value" and "Adjusted
-            # P-value", also gives wrong group names. These have no columns, or only
-            # columns of an earlier group.
+            # An entry that is also part of a condition, such as "P" in "FC PTEN vs WT",
+            # gives wrong group names. These have no columns, or only columns of an
+            # earlier group.
             if not seen_columns.issuperset(column_tags):
                 found_by_group[group] = set(column_tags.values())
                 seen_columns.update(column_tags)
