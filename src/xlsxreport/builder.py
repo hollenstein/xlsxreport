@@ -111,16 +111,24 @@ class AbstractTocWriter(Protocol):
 
 
 class ReportBuilder:
-    """Class for building a multi-tab Excel report.
+    """Builder of an Excel report with several tabs.
 
-    To create a multi-tab Excel report, multiple tab writers can be added to the
-    ReportBuilder successively. Each tab writer is responsible for writing the content
-    of a tab to the Excel file. Once all tab writers have been added, calling the
-    `build` method will create a workbook and add the report tabs. After building the
-    report, the `close` method needs to be called to write the Excel file.
-    Alternatively, the ReportBuilder can be used as a context manager, which will
-    automatically build and close the report when the context is exited. If an
-    exception is raised inside the context, no Excel file is written.
+    Use it in a `with` block and add the tabs in the order in which they appear in the
+    report:
+
+    ```python
+    with ReportBuilder("report.xlsx") as builder:
+        builder.add_toc()
+        builder.add_report_table(proteins, template, "Proteins")
+        builder.add_table(samples, "Samples", tab_description="Sample names")
+    ```
+
+    The Excel file is written at the end of the `with` block. If an exception is raised
+    inside the block, no file is written.
+
+    Without a `with` block, call `build()` after adding all tabs, and then `close()` to
+    write the Excel file. A builder writes one report: after `build()`, no more tabs can
+    be added, and the report cannot be built again.
 
     Tables and templates are not copied when they are added, but used when the report is
     built. Changes made to them before that, also to the template that `add_table` and
@@ -166,11 +174,16 @@ class ReportBuilder:
         This method needs to be called after all tab writers have been added to the
         ReportBuilder to open a Workbook object and add the report tabs. To write the
         Excel file and close the Workbook object, the `close` method needs to be called
-        after building the report. If this method is called after the report has already
-        been built, a ValueError is raised.
+        after building the report.
+
+        Raises:
+            ValueError: If the report has already been built, also after `close()`.
         """
         if self._report_built:
-            raise ValueError("Report has already been built")
+            raise ValueError(
+                "The report has already been built and cannot be built again. To write "
+                "another report, create a new ReportBuilder."
+            )
 
         self.workbook = xlsxwriter.Workbook(self.filepath)
         worksheets = {}
@@ -198,14 +211,23 @@ class ReportBuilder:
 
         This method needs to be called after the report has been built to write the
         Excel file. After calling this method, the Workbook is closed and cannot be
-        accessed anymore. If this method is called before the report has been built or
-        after the report has been closed, a ValueError is raised.
-        """
-        if not self._report_built or self.workbook is None:
-            raise ValueError("Workbook has not been created, call build method first")
-        self.workbook.close()
+        accessed anymore. If the file could not be written, for example because it is
+        open in Excel, this method can be called again.
 
-        self._report_built = False
+        Raises:
+            ValueError: If the report has not been built yet.
+            ValueError: If the report has already been closed.
+        """
+        if not self._report_built:
+            raise ValueError(
+                "The report has not been built yet. Call build() before close()."
+            )
+        if self.workbook is None:
+            raise ValueError(
+                "The report has already been closed, and its Excel file has been "
+                "written. There is no need to call close() again."
+            )
+        self.workbook.close()
         self.workbook = None
 
     def add_report_table(
@@ -213,6 +235,7 @@ class ReportBuilder:
         table: pd.DataFrame,
         table_template: TableTemplate,
         tab_name: str,
+        *,
         tab_description: str = "",
         tab_color: str | None = None,
         add_to_toc: bool = True,
@@ -243,14 +266,15 @@ class ReportBuilder:
         Raises:
             TypeError: If `table_template` is not a `TableTemplate`.
             ValueError: If `tab_name` is invalid or already used.
+            ValueError: If the report has already been built.
         """
         require_table_template(table_template)
         self.add_tab_writer(
             ReportTableWriter(table, table_template),
             tab_name,
-            tab_description,
-            tab_color,
-            add_to_toc,
+            tab_description=tab_description,
+            tab_color=tab_color,
+            add_to_toc=add_to_toc,
         )
         return table_template
 
@@ -258,9 +282,10 @@ class ReportBuilder:
         self,
         table: pd.DataFrame,
         tab_name: str,
+        *,
         tab_description: str = "",
-        add_to_toc: bool = True,
         tab_color: str | None = None,
+        add_to_toc: bool = True,
     ) -> TableTemplate:
         """Add a tab to the Excel report containing a table with formatted headers.
 
@@ -280,13 +305,17 @@ class ReportBuilder:
                 naming rules.
             tab_description: The description of the tab that will be added to the table
                 of contents, default "".
-            add_to_toc: Whether to add the tab to a table of contents, default True.
             tab_color: Optional, allows specifying a tab color for the Excel file. Must
                 be a valid hex color code.
+            add_to_toc: Whether to add the tab to a table of contents, default True.
 
         Returns:
             The table template used for compiling the table sections that will be
             written to the Excel file tab.
+
+        Raises:
+            ValueError: If `tab_name` is invalid or already used.
+            ValueError: If the report has already been built.
         """
         formats = {
             "header": {
@@ -304,7 +333,12 @@ class ReportBuilder:
             {"formats": formats, "sections": sections, "settings": settings}
         )
         self.add_report_table(
-            table, table_template, tab_name, tab_description, tab_color, add_to_toc
+            table,
+            table_template,
+            tab_name,
+            tab_description=tab_description,
+            tab_color=tab_color,
+            add_to_toc=add_to_toc,
         )
         return table_template
 
@@ -313,11 +347,15 @@ class ReportBuilder:
     ) -> None:
         """Add a table of contents (TOC) tab to the Excel report.
 
-        args:
+        Args:
             tab_name: The name of the Excel tab, must be unique and follow Excel tab
                 naming rules, default "TOC".
             tab_description: The description of the tab that will be added to the table
                 of contents, default "Table of content".
+
+        Raises:
+            ValueError: If `tab_name` is invalid or already used.
+            ValueError: If the report has already been built.
         """
         self.add_toc_writer(TocWriter(), tab_name, tab_description=tab_description)
 
@@ -325,6 +363,7 @@ class ReportBuilder:
         self,
         writer: AbstractTabWriter,
         tab_name: str,
+        *,
         tab_description: str = "",
         tab_color: str | None = None,
         add_to_toc: bool = True,
@@ -342,6 +381,23 @@ class ReportBuilder:
           `xlsxwriter.Workbook` of the report and the
           `xlsxwriter.worksheet.Worksheet` of the tab.
 
+        For example, a writer for a tab with lines of text:
+
+        ```python
+        class TextWriter:
+            def __init__(self, lines):
+                self.lines = lines
+
+            def write(self, workbook, worksheet):
+                bold = workbook.add_format({"bold": True})
+                worksheet.write_string(0, 0, "Notes", bold)
+                for row, line in enumerate(self.lines, start=1):
+                    worksheet.write_string(row, 0, line)
+
+        with ReportBuilder("report.xlsx") as builder:
+            builder.add_tab_writer(TextWriter(["Two samples failed."]), "Notes")
+        ```
+
         Args:
             writer: A tab writer instance that will be used to write the tab content.
             tab_name: The name of the Excel tab, must be unique and follow Excel tab
@@ -351,6 +407,10 @@ class ReportBuilder:
             tab_color: Optional, allows specifying a tab color for the Excel file. Must
                 be a valid hex color code.
             add_to_toc: Whether to add the tab to a table of contents, default True.
+
+        Raises:
+            ValueError: If `tab_name` is invalid or already used.
+            ValueError: If the report has already been built.
         """
         self._add_tab_name(tab_name)
         self._tab_descriptions[tab_name] = TabInfo(
@@ -362,6 +422,7 @@ class ReportBuilder:
         self,
         writer: AbstractTocWriter,
         tab_name: str,
+        *,
         tab_description: str = "",
         tab_color: str | None = None,
         add_to_toc: bool = True,
@@ -395,6 +456,10 @@ class ReportBuilder:
             tab_color: Optional, allows specifying a tab color for the Excel file. Must
                 be a valid hex color code.
             add_to_toc: Whether to add the tab to a table of contents, default True.
+
+        Raises:
+            ValueError: If `tab_name` is invalid or already used.
+            ValueError: If the report has already been built.
         """
         self._add_tab_name(tab_name)
         self._tab_descriptions[tab_name] = TabInfo(
@@ -403,7 +468,7 @@ class ReportBuilder:
         self._toc_writers[tab_name] = writer
 
     def _add_tab_name(self, tab_name: str) -> None:
-        """Add a tab name to the ReportBuilder after checking if the tab name is valid.
+        """Add a tab name after checking the name and that tabs can still be added.
 
         During the report build process, the added tab names are used to create the tabs
         in the Excel file.
@@ -412,6 +477,12 @@ class ReportBuilder:
             tab_name: The name of the Excel tab, must be unique and follow Excel tab
                 naming rules.
         """
+        if self._report_built:
+            raise ValueError(
+                f"The tab {tab_name!r} cannot be added, because the report has already "
+                "been built. Add all tabs before calling build() or leaving the with "
+                "block. To write another report, create a new ReportBuilder."
+            )
         _validate_tab_name(tab_name)
         for used_name in self._tab_names:
             if tab_name.lower() == used_name.lower():

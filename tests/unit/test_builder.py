@@ -6,9 +6,10 @@ import numpy as np
 import openpyxl
 import pandas as pd
 import pytest
+from xlsxwriter.exceptions import FileCreateError
 
 import xlsxreport
-from xlsxreport.builder import ReportBuilder, TocWriter
+from xlsxreport.builder import ReportBuilder, TabInfo, TocWriter
 from xlsxreport.exceptions import TemplateError
 from xlsxreport.template import TableTemplate
 
@@ -44,12 +45,56 @@ class TestReportBuilderContextManager:
 
 
 class TestReportBuilderClose:
-    def test_close_removes_the_workbook_from_the_builder(self, tmp_path, table):
-        builder = ReportBuilder(str(tmp_path / "report.xlsx"))
+    def test_close_can_be_repeated_after_a_failure_but_not_after_the_file_was_written(self, tmp_path, table):
+        filepath = tmp_path / "missing" / "report.xlsx"
+        builder = ReportBuilder(filepath)
+        builder.add_table(table, "Tab 1")
+        with pytest.raises(ValueError, match="has not been built"):
+            builder.close()
+        builder.build()
+        with pytest.raises(FileCreateError):
+            builder.close()
+        filepath.parent.mkdir()
+        builder.close()
+        assert openpyxl.load_workbook(filepath)["Tab 1"]["B3"].value == "b"
+        assert builder.workbook is None
+        with pytest.raises(ValueError, match="already been closed"):
+            builder.close()
+
+
+class TestReportBuilderAfterBuild:
+    @pytest.mark.parametrize("closed", [False, True])
+    def test_adding_a_tab_or_building_again_raises_value_error(self, tmp_path, table, closed):
+        builder = ReportBuilder(tmp_path / "report.xlsx")
         builder.add_table(table, "Tab 1")
         builder.build()
-        builder.close()
-        assert builder.workbook is None
+        if closed:
+            builder.close()
+        with pytest.raises(ValueError, match="'Tab 2' cannot be added"):
+            builder.add_table(table, "Tab 2")
+        with pytest.raises(ValueError, match="'TOC' cannot be added"):
+            builder.add_toc()
+        with pytest.raises(ValueError, match="cannot be built again"):
+            builder.build()
+
+
+class TestReportBuilderTabOptions:
+    @pytest.mark.parametrize("method", ["add_table", "add_report_table", "add_tab_writer", "add_toc_writer"])
+    def test_tab_options_are_keyword_only_and_reach_the_toc_writer(self, tmp_path, table, method):
+        arguments = {
+            "add_table": (table, "Tab 1"),
+            "add_report_table": (table, TableTemplate(sections={"All": {"tag": "^C"}}), "Tab 1"),
+            "add_tab_writer": (TocWriter(), "Tab 1"),
+            "add_toc_writer": (TocWriter(), "Tab 1"),
+        }[method]
+        builder = ReportBuilder(tmp_path / "report.xlsx")
+        with pytest.raises(TypeError, match="positional"):
+            getattr(builder, method)(*arguments, "Description")
+        toc_writer = TocWriter()
+        builder.add_toc_writer(toc_writer, "TOC")
+        getattr(builder, method)(*arguments, tab_description="Description", tab_color="#ff0000", add_to_toc=False)
+        builder.build()
+        assert toc_writer.tab_descriptions["Tab 1"] == TabInfo("Description", "#ff0000", False)
 
 
 class TestReportBuilderTabNames:
