@@ -32,9 +32,10 @@ class TableTemplate:
     """Representation of a table template and its configuration.
 
     The template is checked like `xlsxreport validate` checks it, by all constructors
-    (`TableTemplate`, `from_dict`, `from_yaml` and `load`). Format names that sections
-    use but the template does not define are left to the compiler, which warns about
-    them when a table is compiled.
+    (`TableTemplate`, `from_dict`, `from_yaml` and `load`). Two warnings are left
+    to the compiler, which gives them when a table is compiled: format names that are
+    used but not defined, and a `supheader` while the setting `write_supheader` is not
+    set.
 
     Args:
         sections: A dictionary containing template section descriptions.
@@ -83,7 +84,7 @@ class TableTemplate:
             "conditional_formats": conditional_formats,
             "settings": settings,
         }
-        issues = check_template_document(document, undefined_formats=False)
+        issues = check_template_document(document, section_references=False)
         raise_template_issues(issues, "The template")
         self._set_main_sections(document)
 
@@ -135,7 +136,7 @@ class TableTemplate:
             TemplateWarning: For each warning of the template check, for example an
                 unknown setting or an unknown top-level key.
         """
-        issues = check_template_document(template_document, undefined_formats=False)
+        issues = check_template_document(template_document, section_references=False)
         raise_template_issues(issues, "The template")
         return cls._from_checked_document(template_document)
 
@@ -166,7 +167,7 @@ class TableTemplate:
                 f"{type(text).__name__}. To read a template file, use "
                 "TableTemplate.load(path)."
             )
-        document, issues = check_template_text(text, undefined_formats=False)
+        document, issues = check_template_text(text, section_references=False)
         raise_template_issues(issues, "The template")
         return cls._from_checked_document(document)
 
@@ -174,8 +175,9 @@ class TableTemplate:
     def load(cls, filepath: str | os.PathLike[str]) -> TableTemplate:
         """Load a table template YAML file and return a `TableTemplate` instance.
 
-        The file is checked like `xlsxreport validate` checks it, except that format
-        names that are used but not defined are left to the compiler.
+        The file is checked like `xlsxreport validate` checks it, except that two
+        warnings are left to the compiler: format names that are used but not defined,
+        and a `supheader` while the setting `write_supheader` is not set.
 
         Raises:
             FileNotFoundError: If the file does not exist.
@@ -188,7 +190,7 @@ class TableTemplate:
         """
         with open(filepath, encoding="utf-8") as file:
             text = file.read()
-        document, issues = check_template_text(text, undefined_formats=False)
+        document, issues = check_template_text(text, section_references=False)
         raise_template_issues(issues, f"The template file {os.fspath(filepath)!r}")
         return cls._from_checked_document(document)
 

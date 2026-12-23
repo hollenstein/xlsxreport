@@ -57,6 +57,7 @@ def table_template() -> TableTemplate:
         },
         settings={
             "column_width": 10,
+            "write_supheader": True,
             "log2_tag": "[log2]",
             "remove_duplicate_columns": True,
         },
@@ -862,6 +863,15 @@ class TestPrepareCompiledSections:
         assert len(record) == 1
         assert format_name in str(record[0].message)
 
+    @pytest.mark.parametrize("settings, num_warnings", [({}, 1), ({"write_supheader": False}, 0)])
+    def test_warns_about_a_supheader_only_if_write_supheader_is_not_set(self, settings, num_warnings):
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+            template = TableTemplate(sections={"S": {"columns": ["A"], "supheader": "Title"}}, settings=settings)
+            assert not record
+            compiler.prepare_compiled_sections(template, pd.DataFrame({"A": [1]}))
+        assert ["sections.S.supheader" in str(warning.message) for warning in record] == [True] * num_warnings
+
     def test_warns_once_per_section_and_undefined_format_even_if_section_matches_no_columns(self):
         template = TableTemplate(
             sections={
@@ -961,7 +971,7 @@ class TestPrepareCompiledSections:
         ],
     )
     def test_identical_headers_in_separate_sections_do_not_warn(self, sections, columns):
-        template = TableTemplate(sections=sections)
+        template = TableTemplate(sections=sections, settings={"write_supheader": True})
         table = pd.DataFrame({column: [1] for column in columns})
         with warnings.catch_warnings():
             warnings.simplefilter("error")
@@ -1108,7 +1118,7 @@ class TestMatchColumns:
         [
             ({"tag": "^Int"}, [("column_format", "B"), ("column_conditional_format", "Int C")]),
             ({"tag": "^Int", "labels": ["A"]}, [("column_format", "B"), ("column_conditional_format", "Int C")]),
-            ({"columns": ["Int A"]}, []),
+            ({"columns": ["Int A", "B", "Int C"]}, []),
         ],
     )
     def test_unused_keys_are_listed_for_tag_and_label_tag_sections(self, selection, expected):

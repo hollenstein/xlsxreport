@@ -20,10 +20,9 @@ from xlsxreport.template import SectionCategory, TableTemplate
 from xlsxreport.template.template import require_table_template
 from xlsxreport.validate import (
     IssueLevel,
+    check_section_references,
     check_template_document,
     raise_template_issues,
-    undefined_conditional_format_names,
-    undefined_format_names,
 )
 
 __all__ = [
@@ -573,8 +572,9 @@ def prepare_compiled_sections(
     remaining column.
 
     Emits a `TemplateWarning` for each undefined format or conditional format name
-    referenced by a template section, if the template selects no columns for the report
-    (see `explain_empty_report`), and if a compiled section has an empty header or the
+    referenced by a template section, for each "supheader" of a template that does not
+    set "write_supheader", if the template selects no columns for the report (see
+    `explain_empty_report`), and if a compiled section has an empty header or the
     same header for several of its columns, for example after `remove_tag`. Emits a
     `UserWarning` if the table has an index with information that is not written, such
     as a named index or a `MultiIndex`.
@@ -595,7 +595,15 @@ def prepare_compiled_sections(
     _raise_template_errors(table_template)
     _check_column_names(table)
     _warn_unwritten_index(table)
-    _warn_undefined_formats(table_template)
+    raise_template_issues(
+        check_section_references(
+            table_template.sections,
+            table_template.formats,
+            table_template.conditional_formats,
+            table_template.settings,
+        ),
+        "The template",
+    )
     compiled_sections = remove_empty_compiled_sections(
         _compile_written_sections(table_template, table)
     )
@@ -1534,34 +1542,9 @@ def _raise_template_errors(table_template: AbstractTableTemplate) -> None:
         "conditional_formats": table_template.conditional_formats,
         "settings": table_template.settings,
     }
-    issues = check_template_document(document, undefined_formats=False)
+    issues = check_template_document(document, section_references=False)
     errors = [issue for issue in issues if issue.level is IssueLevel.ERROR]
     raise_template_issues(errors, "The template")
-
-
-def _warn_undefined_formats(table_template: AbstractTableTemplate) -> None:
-    """Warn about format and conditional format names missing from the template."""
-    for section_name, section in table_template.sections.items():
-        section_template = section.to_dict()
-        for name in undefined_format_names(section_template, table_template.formats):
-            warnings.warn(
-                f"Section {section_name!r} uses undefined format {name!r}; "
-                f"falling back to the default format. Define {name!r} in the "
-                "template's 'formats' or fix the name.",
-                TemplateWarning,
-                stacklevel=3,
-            )
-        for name in undefined_conditional_format_names(
-            section_template, table_template.conditional_formats
-        ):
-            warnings.warn(
-                f"Section {section_name!r} uses undefined conditional format "
-                f"{name!r}; no conditional format will be applied. Define "
-                f"{name!r} in the template's 'conditional_formats' or fix the "
-                "name.",
-                TemplateWarning,
-                stacklevel=3,
-            )
 
 
 def _warn_unwritten_index(table: pd.DataFrame) -> None:

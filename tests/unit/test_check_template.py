@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import openpyxl
 import pandas as pd
 import pytest
@@ -262,19 +263,47 @@ class TestCheckTemplate:
             ({"args": {}}, ("args",), "used 'args' for 'settings'"),
             ({"extra": {}}, ("extra",), "Unknown top-level key 'extra' is ignored."),
             (
-                {"sections": {"A": {"columns": ["a"], "format": "missing"}}},
-                ("sections", "A"),
-                "uses the format 'missing'",
+                {"sections": {"A": {"columns": ["a"], "format": "flot"}}, "formats": {"float": {}}},
+                ("sections", "A", "format"),
+                "The format 'flot' is not defined in 'formats'. Did you mean 'float'?",
             ),
             (
                 {"sections": {"A": {"columns": ["a"], "column_conditional_format": {"a": "cf"}}}},
-                ("sections", "A"),
+                ("sections", "A", "column_conditional_format", "a"),
                 "conditional format 'cf'",
             ),
             (
                 {"sections": {"A": {"columns": ["a"], "column_format": {"a": ["float", "bold"]}}}},
-                ("sections", "A"),
-                "uses the format ['float', 'bold']",
+                ("sections", "A", "column_format", "a"),
+                "The format ['float', 'bold']",
+            ),
+            (
+                {"sections": {"A": {"columns": ["a"], "supheader": "Title"}}},
+                ("sections", "A", "supheader"),
+                "'write_supheader' is not set",
+            ),
+            (
+                {"sections": {"A": {"tag": " vs ", "columns": ["P"], "supheader": "Title"}}},
+                ("sections", "A", "supheader"),
+                "no effect in a comparison section",
+            ),
+            (
+                {
+                    "sections": {"A": {"columns": ["Q-value"], "column_format": {"Q-valu": "float"}}},
+                    "formats": {"float": {}},
+                },
+                ("sections", "A", "column_format", "Q-valu"),
+                "Did you mean 'Q-value'?",
+            ),
+            (
+                {
+                    "sections": {
+                        "A": {"tag": " vs ", "columns": ["P"], "column_conditional_format": {"P a vs b": "cf"}}
+                    },
+                    "conditional_formats": {"cf": {"type": "data_bar"}},
+                },
+                ("sections", "A", "column_conditional_format", "P a vs b"),
+                "not in the 'columns'",
             ),
             (
                 {"formats": {"bad": {"bold": "no", "align": None}}},
@@ -307,6 +336,22 @@ class TestCheckTemplate:
         issues = check_template(document)
         assert any(fragment in message for message in issues_at(issues, WARNING, path))
         assert not any(issue.level is ERROR for issue in issues)
+
+    def test_accepts_supheader_without_effect_on_purpose_and_unknown_columns_of_a_tag_section(self):
+        document = {
+            "sections": {"A": {"tag": "^x", "supheader": "Title", "column_format": {"x 1": "float"}}},
+            "formats": {"float": {}},
+            "settings": {"write_supheader": False},
+        }
+        assert check_template(document) == []
+
+    @pytest.mark.parametrize("values", [pd.Index(["a"]), np.array(["a", "b"])], ids=["Index", "array"])
+    @pytest.mark.parametrize("param, section", [("columns", {}), ("labels", {"tag": "x"})])
+    def test_suggests_a_list_for_pandas_and_numpy_values(self, values, param, section):
+        issues = check_template({"sections": {"A": {**section, param: values}}})
+        messages = issues_at(issues, ERROR, ("sections", "A", param))
+        assert len(messages) == 1
+        assert "list(...)" in messages[0]
 
     @pytest.mark.parametrize(
         "place, path",
@@ -355,6 +400,7 @@ class TestCheckTemplateFile:
         "text, fragment",
         [
             ("sections: [unclosed", "Invalid YAML at line 1"),
+            ("sections:\n  A: b: c\n", "in this line or in a line above: A: b: c"),
             ("a: 1\n---\nb: 2\n", "expected a single document in the stream"),
             ("- a\n- b\n", "must be a mapping"),
             ("", "but it is empty"),

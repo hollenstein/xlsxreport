@@ -7,6 +7,8 @@ Used by `TableTemplate` and the classes of its parts, so that they check templat
 the same way as `check_template`:
 - check_template_text(text: str) -> tuple[Any, list[TemplateIssue]]
 - check_template_document(document: Any) -> list[TemplateIssue]
+- check_section_references(sections, formats, conditional_formats, settings)
+  -> list[TemplateIssue]
 - check_section(section: Any) -> list[TemplateIssue]
 - check_setting(name: Any, value: Any) -> list[TemplateIssue]
 - check_formats(formats: Mapping) -> list[TemplateIssue]
@@ -109,7 +111,7 @@ def check_template(template: str | os.PathLike | Mapping) -> list[TemplateIssue]
 
 
 def check_template_text(
-    text: str, *, undefined_formats: bool = True
+    text: str, *, section_references: bool = True
 ) -> tuple[Any, list[TemplateIssue]]:
     """Parse the YAML text of a table template and check it.
 
@@ -119,9 +121,9 @@ def check_template_text(
 
     Args:
         text: The content of a template YAML file.
-        undefined_formats: If True, warns about format names that sections use but
-            the template does not define. `TableTemplate` leaves these warnings to the
-            compiler. Defaults to True.
+        section_references: If True, includes the warnings of
+            `check_section_references`. `TableTemplate` leaves them to the compiler.
+            Defaults to True.
 
     Returns:
         The parsed document, or None if the text is not valid YAML, and the list of
@@ -133,23 +135,23 @@ def check_template_text(
         issues = _duplicate_key_issues(node, loader)
         document = loader.construct_document(node) if node is not None else None
     except yaml.YAMLError as error:
-        return None, [_syntax_error_issue(error)]
+        return None, [_syntax_error_issue(error, text)]
     finally:
         loader.dispose()
     return document, issues + check_template_document(
-        document, undefined_formats=undefined_formats
+        document, section_references=section_references
     )
 
 
 def check_template_document(
-    document: Any, *, undefined_formats: bool = True
+    document: Any, *, section_references: bool = True
 ) -> list[TemplateIssue]:
     """Check a parsed template document and return all its errors and warnings.
 
     Args:
         document: The parsed template document, usually a mapping.
-        undefined_formats: If True, warns about format names that sections use but
-            the template does not define. Defaults to True.
+        section_references: If True, includes the warnings of
+            `check_section_references`. Defaults to True.
 
     Returns:
         A list of `TemplateIssue`s, empty if the document has no problems.
@@ -190,16 +192,62 @@ def check_template_document(
     sections = main_sections.get("sections", {})
     formats = main_sections.get("formats", {})
     conditional_formats = main_sections.get("conditional_formats", {})
-    issues.extend(_check_settings(main_sections.get("settings", {})))
+    settings = main_sections.get("settings", {})
+    issues.extend(_check_settings(settings))
     issues.extend(check_formats(formats))
     issues.extend(check_conditional_formats(conditional_formats))
     for name, section in sections.items():
         issues.extend(_check_named_section(name, section))
-        if undefined_formats and isinstance(section, Mapping):
-            issues.extend(
-                _undefined_format_issues(name, section, formats, conditional_formats)
-            )
     issues.extend(_section_header_format_issues(sections))
+    issues.extend(_section_options_without_effect(sections))
+    if section_references:
+        issues.extend(
+            check_section_references(sections, formats, conditional_formats, settings)
+        )
+    return issues
+
+
+def check_section_references(
+    sections: Mapping, formats: Mapping, conditional_formats: Mapping, settings: Mapping
+) -> list[TemplateIssue]:
+    """Warn about section parameters that need a missing part of the template.
+
+    These are format names that are not defined, and a `supheader` while the setting
+    `write_supheader` is not set. The constructors of `TableTemplate` don't give these
+    warnings, because code may add the formats and settings later. The compiler gives
+    them when a report is written.
+
+    Args:
+        sections: The template sections by name.
+        formats: The format descriptions by name.
+        conditional_formats: The conditional format descriptions by name.
+        settings: The settings that the template sets, without defaults.
+
+    Returns:
+        A list of warnings, empty if nothing is missing.
+    """
+    issues: list[TemplateIssue] = []
+    for name, section in sections.items():
+        if not isinstance(section, Mapping):
+            continue
+        issues.extend(
+            _undefined_format_issues(name, section, formats, conditional_formats)
+        )
+        if (
+            section.get("supheader")
+            and "write_supheader" not in settings
+            and identify_section_category(section)
+            not in (SectionCategory.COMPARISON, SectionCategory.UNKNOWN)
+        ):
+            issues.append(
+                TemplateIssue(
+                    IssueLevel.WARNING,
+                    ("sections", name, "supheader"),
+                    "The supheader is not written, because the setting "
+                    "'write_supheader' is not set. Set it to true to write the "
+                    "supheaders, or to false to leave them out without this warning.",
+                )
+            )
     return issues
 
 
@@ -259,7 +307,14 @@ def check_section(section: Any) -> list[TemplateIssue]:
     validator = cerberus.Validator(require_all=False, allow_unknown=False)
     allowed = {param: value for param, value in section.items() if param in schema}
     if not validator.validate(allowed, schema):
-        issues.extend(_cerberus_issues(validator, (), "parameter"))
+        for issue in _cerberus_issues(validator, (), "parameter"):
+            message = issue.message
+            # A numpy array or a pandas Index or Series, recognized by its method.
+            if issue.path in (("columns",), ("labels",)) and hasattr(
+                section[issue.path[0]], "tolist"
+            ):
+                message += " Convert the values with `list(...)`."
+            issues.append(TemplateIssue(issue.level, issue.path, message))
 
     if category in (SectionCategory.TAG, SectionCategory.LABEL_TAG) and isinstance(
         section["tag"], str
@@ -369,26 +424,6 @@ def raise_template_issues(issues: list[TemplateIssue], subject: str) -> None:
         warnings.warn(_describe_issue(issue), TemplateWarning, stacklevel=3)
 
 
-def undefined_format_names(section: Mapping, formats: Container) -> list:
-    """Return the format names a section uses that are not in `formats`.
-
-    Looks at the `format` parameter and the values of `column_format`. Each name is
-    listed once, in the order of the section.
-    """
-    return _undefined_names(section, "format", "column_format", formats)
-
-
-def undefined_conditional_format_names(section: Mapping, formats: Container) -> list:
-    """Return the conditional format names a section uses that are not in `formats`.
-
-    Looks at the `conditional_format` parameter and the values of
-    `column_conditional_format`. Each name is listed once, in the order of the section.
-    """
-    return _undefined_names(
-        section, "conditional_format", "column_conditional_format", formats
-    )
-
-
 def _flatten_cerberus_errors(errors: dict, field: tuple = ()):
     """Flatten the error dictionary returned by cerberus into a list of tuples.
 
@@ -450,21 +485,29 @@ def _describe_value(value: Any) -> str:
     return _VALUE_DESCRIPTIONS.get(type(value), "a value of another type")
 
 
-def _suggest_name(name: Hashable, known_names: Iterable[str]) -> str:
+def _suggest_name(name: Any, known_names: Iterable) -> str:
     """Return a sentence that suggests the most similar known name, or an empty text."""
-    matches = get_close_matches(str(name), sorted(known_names), n=1)
+    candidates = sorted(known for known in known_names if isinstance(known, str))
+    matches = get_close_matches(str(name), candidates, n=1)
     return f" Did you mean {matches[0]!r}?" if matches else ""
 
 
-def _syntax_error_issue(error: yaml.YAMLError) -> TemplateIssue:
+def _syntax_error_issue(error: yaml.YAMLError, text: str) -> TemplateIssue:
     if not isinstance(error, yaml.MarkedYAMLError):
         return TemplateIssue(IssueLevel.ERROR, (), f"Invalid YAML: {error}")
     mark = error.problem_mark
     location = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
     reason = " ".join(part for part in (error.context, error.problem) if part)
-    return TemplateIssue(
-        IssueLevel.ERROR, (), f"Invalid YAML{location}: {reason or str(error)}"
-    )
+    message = f"Invalid YAML{location}: {reason or str(error)}."
+    if isinstance(error, yaml.scanner.ScannerError | yaml.parser.ParserError):
+        message += (
+            " The usual cause is a wrong indentation or a missing bracket or quote, "
+            "in this line or in a line above"
+        )
+        lines = text.splitlines()
+        line = lines[mark.line].strip() if mark and mark.line < len(lines) else ""
+        message += f": {line}" if line else "."
+    return TemplateIssue(IssueLevel.ERROR, (), message)
 
 
 def _duplicate_key_issues(
@@ -608,27 +651,74 @@ def _check_named_section(name: Hashable, section: Any) -> list[TemplateIssue]:
 def _undefined_format_issues(
     name: Hashable, section: Mapping, formats: Mapping, conditional_formats: Mapping
 ) -> list[TemplateIssue]:
-    path = ("sections", name)
     issues: list[TemplateIssue] = []
-    for format_name in undefined_format_names(section, formats):
+    for path, format_name in _undefined_names(
+        section, "format", "column_format", formats
+    ):
         issues.append(
             TemplateIssue(
                 IssueLevel.WARNING,
-                path,
-                f"The section uses the format {format_name!r}, which is not defined in "
-                "'formats'. The default format is used instead.",
+                ("sections", name, *path),
+                f"The format {format_name!r} is not defined in 'formats'."
+                f"{_suggest_name(format_name, formats)} The default format is used "
+                "instead.",
             )
         )
-    for format_name in undefined_conditional_format_names(section, conditional_formats):
+    for path, format_name in _undefined_names(
+        section, "conditional_format", "column_conditional_format", conditional_formats
+    ):
+        suggestion = _suggest_name(format_name, conditional_formats)
         issues.append(
             TemplateIssue(
                 IssueLevel.WARNING,
-                path,
-                f"The section uses the conditional format {format_name!r}, which is "
-                "not defined in 'conditional_formats'. No conditional format is "
-                "applied.",
+                ("sections", name, *path),
+                f"The conditional format {format_name!r} is not defined in "
+                f"'conditional_formats'.{suggestion} No conditional format is applied.",
             )
         )
+    return issues
+
+
+def _section_options_without_effect(sections: Mapping) -> list[TemplateIssue]:
+    """Warn about section parameters that never have an effect in their section.
+
+    The columns of tag and label tag sections are only known with a table, so
+    `match_columns` reports the format keys that they don't use.
+    """
+    issues: list[TemplateIssue] = []
+    for name, section in sections.items():
+        if not isinstance(section, Mapping):
+            continue
+        category = identify_section_category(section)
+        if category is SectionCategory.COMPARISON and section.get("supheader"):
+            issues.append(
+                TemplateIssue(
+                    IssueLevel.WARNING,
+                    ("sections", name, "supheader"),
+                    "'supheader' has no effect in a comparison section. The supheaders "
+                    "are the compared conditions from the column names.",
+                )
+            )
+        columns = section.get("columns")
+        if category not in (
+            SectionCategory.STANDARD,
+            SectionCategory.COMPARISON,
+        ) or not isinstance(columns, list | tuple):
+            continue
+        for param in ("column_format", "column_conditional_format"):
+            column_formats = section.get(param)
+            if not isinstance(column_formats, Mapping):
+                continue
+            for column in column_formats:
+                if column not in columns:
+                    issues.append(
+                        TemplateIssue(
+                            IssueLevel.WARNING,
+                            ("sections", name, param, column),
+                            f"{column!r} is not in the 'columns' of the section, so "
+                            f"its entry has no effect.{_suggest_name(column, columns)}",
+                        )
+                    )
     return issues
 
 
@@ -865,17 +955,21 @@ def _describe_issue(issue: TemplateIssue) -> str:
 
 def _undefined_names(
     section: Mapping, single_key: str, column_key: str, defined: Container
-) -> list:
-    used: list = []
+) -> list[tuple[tuple[Hashable, ...], Any]]:
+    """Return the names that a section uses but `defined` lacks, with their path.
+
+    Each name is listed once, with the path of its first use in the section.
+    """
+    used: list[tuple[tuple[Hashable, ...], Any]] = []
     if (name := section.get(single_key)) is not None:
-        used.append(name)
+        used.append(((single_key,), name))
     column_names = section.get(column_key)
     if isinstance(column_names, Mapping):
-        used.extend(column_names.values())
+        used.extend(((column_key, key), name) for key, name in column_names.items())
 
-    undefined: list = []
-    for name in used:
+    undefined: list[tuple[tuple[Hashable, ...], Any]] = []
+    for path, name in used:
         is_defined = isinstance(name, Hashable) and name in defined
-        if not is_defined and name not in undefined:
-            undefined.append(name)
+        if not is_defined and all(name != other for _, other in undefined):
+            undefined.append((path, name))
     return undefined
