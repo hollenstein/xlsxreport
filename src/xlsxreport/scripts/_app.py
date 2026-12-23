@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import dataclasses
+import errno
 import json
 import os
 import pathlib
+import stat
 import subprocess
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from difflib import get_close_matches
 from enum import Enum
+from typing import TextIO
 
 from cyclopts import App, CycloptsError, Parameter
 
@@ -30,6 +33,9 @@ app = App(
     help_format="plaintext",
     default_parameter=Parameter(negative=(), show_default=False),
 )
+# By default, a console exits with 1 on a `BrokenPipeError` instead of raising it.
+app.console.on_broken_pipe = lambda: _discard_output(sys.stdout)
+app.error_console.on_broken_pipe = lambda: _discard_output(sys.stderr)
 
 
 class CommandError(Exception):
@@ -39,31 +45,38 @@ class CommandError(Exception):
 def echo(*parts: str | tuple[str, str], err: bool = False) -> None:
     """Write a line of plain and styled text parts to stdout or stderr.
 
+    If the reader of the output has closed the pipe, this and all further output to the
+    stream is discarded, so that the command still finishes its work.
+
     Args:
         *parts: Plain strings or `(text, style)` pairs written literally without
             markup parsing, highlighting, or line wrapping.
         err: If True, write to stderr instead of stdout. Defaults to False.
     """
     console = app.error_console if err else app.console
-    for part in parts:
-        if isinstance(part, tuple):
-            text, style = part
-            console.out(text, style=style, highlight=False, end="")
-        else:
-            console.out(part, highlight=False, end="")
-    console.out("", highlight=False)
+    with _discard_output_to_closed_pipe(sys.stderr if err else sys.stdout):
+        for part in parts:
+            if isinstance(part, tuple):
+                text, style = part
+                console.out(text, style=style, highlight=False, end="")
+            else:
+                console.out(part, highlight=False, end="")
+        console.out("", highlight=False)
 
 
 def echo_json(data: object) -> None:
     """Write data as JSON to stdout.
 
     Dataclasses become objects with their field names as keys, and enums become their
-    values. Other values that JSON has no type for, such as dates, become text.
+    values. Other values that JSON has no type for, such as dates, become text. A closed
+    pipe is handled as in `echo`.
 
     Args:
         data: The data to write, which can contain dataclasses at any level.
     """
-    print(json.dumps(data, default=_to_json_type, indent=2))
+    text = json.dumps(data, default=_to_json_type, indent=2)
+    with _discard_output_to_closed_pipe(sys.stdout):
+        print(text, flush=True)
 
 
 def format_path(path: str | pathlib.Path) -> str:
@@ -214,6 +227,35 @@ def open_path(path: str | pathlib.Path) -> None:
             raise OSError(f"Failed to open {format_path(path)}: {error}") from error
     else:
         subprocess.Popen(["xdg-open", str(path)])
+
+
+@contextmanager
+def _discard_output_to_closed_pipe(stream: TextIO) -> Iterator[None]:
+    """Discard the output to a stream from now on if its pipe is closed."""
+    try:
+        yield
+    except OSError as error:
+        if not _is_closed_pipe_error(error, stream):
+            raise
+        _discard_output(stream)
+
+
+def _is_closed_pipe_error(error: OSError, stream: TextIO) -> bool:
+    if isinstance(error, BrokenPipeError):
+        return True
+    # Windows reports a closed pipe as `EINVAL`, which also has other causes.
+    return (
+        sys.platform == "win32"
+        and error.errno == errno.EINVAL
+        and stat.S_ISFIFO(os.fstat(stream.fileno()).st_mode)
+    )
+
+
+def _discard_output(stream: TextIO) -> None:
+    """Redirect a stream to the null device, including text it still buffers."""
+    devnull = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(devnull, stream.fileno())
+    os.close(devnull)
 
 
 def _to_json_type(value: object) -> object:

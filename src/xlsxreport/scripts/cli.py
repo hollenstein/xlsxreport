@@ -67,9 +67,11 @@ def _show_warning(message: Warning | str, *args: object, **kwargs: object) -> No
 
 
 def _configure_streams() -> None:
+    """Write UTF-8 to pipes and files, and escape what a terminal can't show."""
     for stream in (sys.stdout, sys.stderr):
         if isinstance(stream, io.TextIOWrapper):
-            stream.reconfigure(errors="backslashreplace")
+            encoding = None if stream.isatty() else "utf-8"
+            stream.reconfigure(encoding=encoding, errors="backslashreplace")
 
 
 if __name__ == "__main__":

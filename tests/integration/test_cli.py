@@ -15,6 +15,8 @@ from typing import NamedTuple
 import openpyxl
 import pandas as pd
 import pytest
+import xlsxwriter
+import xlsxwriter.exceptions
 import yaml
 
 import xlsxreport
@@ -232,6 +234,23 @@ class TestCompileCommand:
             assert report.read_bytes() == b"existing"
         finally:
             report.chmod(stat.S_IREAD | stat.S_IWRITE)
+
+    @pytest.mark.parametrize(
+        "error, message",
+        [
+            (xlsxwriter.exceptions.FileSizeError("use_zip64"), "too large"),
+            (xlsxwriter.exceptions.XlsxFileError("other problem"), "other problem"),
+        ],
+    )
+    def test_other_file_errors_exit_with_1(self, run_cli, table, monkeypatch, error, message):
+        def fail_close(self):
+            raise error
+
+        monkeypatch.setattr(xlsxwriter.Workbook, "close", fail_close)
+        result = run_cli("compile", table, TEMPLATE)
+        assert result.exit_code == 1
+        assert message in result.stderr
+        assert "use_zip64" not in result.stderr
 
     def test_template_that_is_not_utf8_exits_with_1(self, run_cli, table, tmp_path):
         binary_template = tmp_path / "binary.yaml"
@@ -935,12 +954,17 @@ class TestCliSharedBehavior:
         assert result.exit_code == 0, result.stderr
         assert template.as_posix() in result.stdout
 
-    def test_non_cp1252_path_is_escaped_without_traceback(self, tmp_path, monkeypatch):
+    @pytest.mark.parametrize(
+        "is_terminal, encoding, name",
+        [(False, "utf-8", "t\u03b1.yaml"), (True, "cp1252", "t\\u03b1.yaml")],
+    )
+    def test_output_is_utf8_unless_written_to_a_terminal(self, tmp_path, monkeypatch, is_terminal, encoding, name):
         template = Path(shutil.copy(TEMPLATE, tmp_path / "t\u03b1.yaml"))
         stdout_buf = io.BytesIO()
         stderr_buf = io.BytesIO()
         stdout = io.TextIOWrapper(stdout_buf, encoding="cp1252")
         stderr = io.TextIOWrapper(stderr_buf, encoding="cp1252")
+        monkeypatch.setattr(stdout, "isatty", lambda: is_terminal)
         monkeypatch.setattr(sys, "stdout", stdout)
         monkeypatch.setattr(sys, "stderr", stderr)
         monkeypatch.setattr(_app.app.console, "no_color", True)
@@ -951,8 +975,35 @@ class TestCliSharedBehavior:
         stderr.flush()
 
         assert exit_code == 0
-        assert "\\u03b1" in stdout_buf.getvalue().decode("cp1252")
+        assert name in stdout_buf.getvalue().decode(encoding)
         assert stderr_buf.getvalue() == b""
+
+    @pytest.mark.parametrize(
+        "command, template_text, exit_code",
+        [
+            (["compile", "table.tsv", "template.yaml"], TEMPLATE.read_text(encoding="utf-8"), 0),
+            (["validate", "template.yaml"], "sections: 1", 1),
+            (["validate", "template.yaml", "--json"], "sections: 1", 1),
+        ],
+        ids=["compile", "validate", "validate_json"],
+    )
+    def test_closed_output_pipe_keeps_report_and_exit_code(self, table, tmp_path, command, template_text, exit_code):
+        (tmp_path / "template.yaml").write_text(template_text, encoding="utf-8")
+        read_end, write_end = os.pipe()
+        os.close(read_end)
+        try:
+            result = subprocess.run(
+                [sys.executable, "-m", "xlsxreport", *command],
+                cwd=tmp_path,
+                stdout=write_end,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+        finally:
+            os.close(write_end)
+        assert result.returncode == exit_code, result.stderr
+        assert result.stderr == ""
+        assert (tmp_path / "table.report.xlsx").exists() == (command[0] == "compile")
 
     @pytest.mark.parametrize("command", ["compile", "templates_dir", "appdir"])
     def test_failed_reveal_exits_with_1_and_names_path(self, run_cli, table, appdir, monkeypatch, command):

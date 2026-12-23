@@ -19,6 +19,7 @@
 - `xlsxreport compile` prints a one-line summary of matched sections, matched columns, missing template columns, and unused table columns after writing the report.
 - `xlsxreport reference [PARAMETER]` shows the settings and section parameters that a template can have, with their types, defaults and descriptions. With `--json`, it prints them as JSON. `xlsxreport.template_reference()` returns the same as a list of `TemplateParameter`s (in `xlsxreport.reference`).
 - `xlsxreport --version` prints the installed version.
+- `python -m xlsxreport` runs the command line interface.
 - `TemplateSection` can be edited like a dictionary: `del`, `pop`, `setdefault`, `update`, `keys`, `len` and iteration work. Each change is checked, and an invalid change raises a `TemplateError` and leaves the section unchanged. `update` checks all its changes together, so one call can change the kind of a section and set parameters that only the new kind allows.
 - `TableTemplate.copy()` and `TemplateSection.copy()` return a copy that is independent of the original.
 - `template.sections.duplicate(name, new_name, to=None, **changes)` adds a copy of a section under a new name, by default at the end, and sets the given parameters in the copy, for example `template.sections.duplicate("Intensity", "LFQ", tag="LFQ intensity")`.
@@ -56,14 +57,16 @@
 - `xlsxreport appdir` and `xlsxreport compile --outpath` are hidden from `--help`.
 - Every `xlsxreport compile -o` that names a directory now exits with 2, including non-existent paths ending in `/` or `\`.
 - `xlsxreport compile` exits with 2 instead of 1 when the output directory does not exist.
-- `xlsxreport compile` exits with 1 and prints a readable message instead of a traceback for an unreadable table (such as an empty file or an Excel file), a template file that is not UTF-8 text, content Excel cannot hold, or a locked or unwritable report file.
+- `xlsxreport compile` exits with 1 and prints a readable message instead of a traceback for an unreadable table (such as an empty file or an Excel file), a template file that is not UTF-8 text, content Excel cannot hold, a report that is too large for an Excel file, or a locked or unwritable report file.
 - `xlsxreport compile` exits with 1 and writes no report when no section of the template matches a column of the table, for example because of a wrong separator, also with `append_remaining_columns: true`. Before, it wrote a report without the template's columns. A template without any sections is only accepted with `append_remaining_columns: true`.
 - The CLI prints warnings as `Warning: <message>` on stderr, without the path and source line of the Python code.
 - `get_template_path` and `ReportBuilder` also accept a `pathlib.Path`. `get_template_path` always returns a string.
 - Breaking: `ReportBuilder.add_report_table` raises a `TypeError` immediately when the template is not a `TableTemplate`, for example a template name or swapped arguments. Before, the error came only when the report was built, and did not explain the problem.
+- The CLI writes UTF-8 when its output goes to a pipe or a file. Before, it used the encoding of the system, for example cp1252 on Windows, and characters such as `µ` in column names could be read wrongly by other programs.
 - On Windows, wildcards (`*`), `~` and `%VAR%` in CLI arguments are no longer expanded by the program.
 
 ### Fixes
+- `xlsxreport compile` writes the report, and all commands keep their exit code, when the program that reads their output closes the pipe early, for example `xlsxreport compile ... | head -1`. Before, `compile` stopped with a traceback and wrote no report.
 - `xlsxreport compile` exits with 1 when the rows of the table have more fields than the header, for example because of decimal commas in a `.csv` file or row names without a column name. Before, the values were silently written under the wrong headers and the first columns were lost. A single separator at the end of the rows is still accepted, and no longer shifts the values. `xlsxreport inspect` checks this too.
 - `xlsxreport validate` exits with 1 and prints an error when the template file is not a text file with UTF-8 encoding, instead of showing a traceback.
 - Hidden columns now keep their width when expanded in Excel, and the collapsed flag moves to the column after the hidden group. Remaining columns added by `append_remaining_columns` now use the template's `column_width` setting instead of the default width.

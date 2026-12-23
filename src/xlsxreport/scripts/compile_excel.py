@@ -101,6 +101,16 @@ use only those rows, and problems in later rows stay hidden.
             f"Could not write the report file {format_path(report_path)}: {reason}. "
             "Close the file if it is open in Excel and check write permissions."
         ) from error
+    except xlsxwriter.exceptions.FileSizeError as error:
+        raise CommandError(
+            f"The report file {format_path(report_path)} is incomplete, because the "
+            "report is too large for an Excel file. Use a table with fewer rows or "
+            "columns."
+        ) from error
+    except xlsxwriter.exceptions.XlsxFileError as error:
+        raise CommandError(
+            f"Could not write the report file {format_path(report_path)}: {error}"
+        ) from error
     except (ValueError, TypeError) as error:
         raise CommandError(
             f"The report could not be created from {format_path(infile)} with the "
