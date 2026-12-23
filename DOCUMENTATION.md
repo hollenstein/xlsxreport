@@ -357,7 +357,10 @@ with xlsxreport.ReportBuilder("report.xlsx") as builder:
     template = builder.add_table(table, "Samples")
     template.formats["date"] = {"num_format": "yyyy-mm-dd"}
     template.sections["all_columns"]["column_format"] = {"Sampling date": "date"}
+    template.sections["all_columns"]["width"] = 100
 ```
+
+Do not add `columns` to `all_columns`: because it already has `tag`, adding `columns` turns it into a comparison section and drops the other columns.
 
 Excel can't store a timezone. Writing a column with timezone-aware datetimes raises a `TypeError`; remove the timezone first, for example with `table["Measured"] = table["Measured"].dt.tz_localize(None)`, which keeps the local time.
 

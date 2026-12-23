@@ -292,9 +292,12 @@ class ReportBuilder:
         The table is written with a simple template that has no number formats, so
         Excel shows dates as plain numbers, such as 46023 for 2026-01-01. To show
         them as dates, add a format with a date `num_format` to the returned template
-        before the report is built, for example:
-        `template.formats['date'] = {'num_format': 'yyyy-mm-dd'}` and
-        `template.sections['all_columns']['column_format'] = {'Date': 'date'}`.
+        and widen the section before the report is built, for example:
+        `template.formats['date'] = {'num_format': 'yyyy-mm-dd'}`,
+        `template.sections['all_columns']['column_format'] = {'Date': 'date'}`, and
+        `template.sections['all_columns']['width'] = 100`. Do not add `'columns'` to
+        `'all_columns'`: because it already has `'tag'`, adding `'columns'` turns it
+        into a comparison section and drops the other columns.
 
         The table is not copied either, but used when the report is built, so changes
         made to it before that take effect.
@@ -327,7 +330,7 @@ class ReportBuilder:
                 "top": 2,
             },
         }
-        sections = {"all_columns": {"tag": "^."}}
+        sections = {"all_columns": {"tag": ""}}
         settings = {"freeze_cols": 0}
         table_template = TableTemplate.from_dict(
             {"formats": formats, "sections": sections, "settings": settings}
@@ -343,21 +346,24 @@ class ReportBuilder:
         return table_template
 
     def add_toc(
-        self, tab_name: str = "TOC", tab_description: str = "Table of content"
+        self, tab_name: str = "TOC", tab_description: str = "Table of contents"
     ) -> None:
         """Add a table of contents (TOC) tab to the Excel report.
 
         Args:
             tab_name: The name of the Excel tab, must be unique and follow Excel tab
                 naming rules, default "TOC".
-            tab_description: The description of the tab that will be added to the table
-                of contents, default "Table of content".
+            tab_description: Ignored by the default table of contents because the TOC
+                tab is not listed in itself. Kept for backward compatibility. Default
+                "Table of contents".
 
         Raises:
             ValueError: If `tab_name` is invalid or already used.
             ValueError: If the report has already been built.
         """
-        self.add_toc_writer(TocWriter(), tab_name, tab_description=tab_description)
+        self.add_toc_writer(
+            TocWriter(), tab_name, tab_description=tab_description, add_to_toc=False
+        )
 
     def add_tab_writer(
         self,
@@ -549,7 +555,7 @@ class TocWriter:
         Args:
             workbook: The xlsxwriter.Workbook instance that represents the Excel file.
             worksheet: The xlsxwriter.worksheet.Worksheet instance that represents
-                the tab where the table of content will be written.
+                the tab where the table of contents will be written.
         """
         name_column_width = 250
         description_column_width = 650
@@ -565,7 +571,7 @@ def _write_toc(
     tab_descriptions: dict[str, AbstractTabInfo],
     first_row: int = 0,
 ) -> None:
-    """Write a table of content to an Excel worksheet."""
+    """Write a table of contents to an Excel worksheet."""
     header_format = workbook.add_format(
         {
             "font_size": 14,
@@ -589,7 +595,9 @@ def _write_toc(
     )
     bottom_format = workbook.add_format({"valign": "vcenter", "top": 2})
 
-    worksheet.merge_range(first_row, 0, first_row, 1, "Table of content", header_format)
+    worksheet.merge_range(
+        first_row, 0, first_row, 1, "Table of contents", header_format
+    )
     row = first_row + 1
     for tab_name, tab_info in tab_descriptions.items():
         if not tab_info.add_to_toc:

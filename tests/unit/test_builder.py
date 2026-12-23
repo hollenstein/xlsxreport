@@ -164,6 +164,15 @@ class TestReportBuilderTableValues:
                 else:
                     builder.add_table(table, "Tab 1")
 
+    def test_add_table_writes_empty_and_newline_column_names(self, tmp_path):
+        filepath = tmp_path / "report.xlsx"
+        columns = ["", "\nNote", "Value"]
+        with pytest.warns(UserWarning, match="empty header"):
+            with ReportBuilder(str(filepath)) as builder:
+                builder.add_table(pd.DataFrame({name: [1] for name in columns}), "Tab 1")
+        worksheet = openpyxl.load_workbook(filepath)["Tab 1"]
+        assert [cell.value or "" for cell in worksheet[1]] == columns
+
 
 class TestTocWriter:
     @pytest.mark.parametrize(
@@ -193,7 +202,7 @@ class TestTocWriter:
         with ReportBuilder(str(filepath)) as builder:
             builder.add_toc()
             builder.add_table(table, "Tab 1", tab_description="=1+1")
-        cell = openpyxl.load_workbook(filepath)["TOC"]["B3"]
+        cell = openpyxl.load_workbook(filepath)["TOC"]["B2"]
         assert (cell.value, cell.data_type) == ("=1+1", "s")
 
     def test_toc_link_escapes_an_apostrophe_in_the_tab_name(self, tmp_path, table):
@@ -201,7 +210,16 @@ class TestTocWriter:
         with ReportBuilder(str(filepath)) as builder:
             builder.add_toc()
             builder.add_table(table, "Bob's data")
-        assert openpyxl.load_workbook(filepath)["TOC"]["A3"].hyperlink.location == "'Bob''s data'!A1"
+        assert openpyxl.load_workbook(filepath)["TOC"]["A2"].hyperlink.location == "'Bob''s data'!A1"
+
+    def test_add_toc_uses_plural_heading_and_does_not_list_itself(self, tmp_path, table):
+        filepath = tmp_path / "report.xlsx"
+        with ReportBuilder(str(filepath)) as builder:
+            builder.add_toc()
+            builder.add_table(table, "Tab 1")
+        worksheet = openpyxl.load_workbook(filepath)["TOC"]
+        assert worksheet["A1"].value == "Table of contents"
+        assert [worksheet.cell(row, 1).value for row in range(2, 4)] == ["Tab 1", None]
 
 
 class TestWriteReport:

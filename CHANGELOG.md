@@ -70,6 +70,8 @@
 - On Windows, wildcards (`*`), `~` and `%VAR%` in CLI arguments are no longer expanded by the program.
 
 ### Fixes
+- `ReportBuilder.add_toc` now uses `"Table of contents"` as the heading instead of `"Table of content"`, and the tab no longer lists itself in the table of contents.
+- `ReportBuilder.add_table` now writes every column, including columns with an empty name or a name starting with a line break. Before, its tag `^.` skipped them.
 - `xlsxreport compile` and `xlsxreport inspect` keep a column of numbers as text if it has identifiers that a conversion would change: whole numbers with a leading zero (`007`), whole numbers with more than 15 digits, and digits, `E` or `e`, and digits (`2310009E13`) unless a value in the column has a decimal point or a signed exponent. Before, `007` was silently written as `7`, `1E5` as `100000`, and long numbers lost their last digits. In a large file, a column with numbers and text is now text in all rows. Before, some of its values could be written as numbers. `log2: true` fails for a column that is now text.
 - `xlsxreport compile` writes the report, and all commands keep their exit code, when the program that reads their output closes the pipe early, for example `xlsxreport compile ... | head -1`. Before, `compile` stopped with a traceback and wrote no report.
 - Comparison sections keep the columns of one comparison together when one entry of `columns` is part of another, such as `P-value` and `Adj. P-value`. Before, a table with the comparison in front and the longer entry first (`a vs b Adj. P-value`, `a vs b P-value`) got a wrong comparison `a vs b Adj`, and with `remove_tag` the adjusted p-values had the header `P-value`.
