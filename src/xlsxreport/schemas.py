@@ -105,7 +105,9 @@ FORMAT_PROPERTIES: dict[str, dict[str, Any]] = {
             "description": (
                 "Excel number format in quotes, for example '0' (no decimals), '0.00', "
                 "'0.00E+00' (scientific) or 'yyyy-mm-dd' (date). It changes how a "
-                "number is shown, not its value."
+                "number is shown, not its value, and has no effect on text. The "
+                "command line tool reads dates and numbers with a decimal comma as "
+                "text."
             ),
             "example": {"num_format": "0.00"},
         },
@@ -434,7 +436,8 @@ CONDITIONAL_FORMAT_PARAMETERS: dict[str, dict[str, Any]] = {
         "meta": {
             "description": (
                 "Lower end of the scale. Used only if 'min_type' is given and is not "
-                "'min'. With 'min_type: formula', it is a text such as '=$B$1'."
+                "'min'. With 'min_type: formula', it is a text such as '=$B$1'. In a "
+                "section with 'log2: true', it applies to the transformed values."
             ),
             "example": {"min_type": "num", "min_value": 5},
         },
@@ -467,7 +470,8 @@ CONDITIONAL_FORMAT_PARAMETERS: dict[str, dict[str, Any]] = {
             "rule_types": ("3_color_scale",),
             "description": (
                 "Middle of the scale. With 'mid_type: formula', it is a text such as "
-                "'=$B$1'."
+                "'=$B$1'. In a section with 'log2: true', it applies to the "
+                "transformed values."
             ),
             "example": {"mid_type": "num", "mid_value": 0},
         },
@@ -501,7 +505,8 @@ CONDITIONAL_FORMAT_PARAMETERS: dict[str, dict[str, Any]] = {
             "description": (
                 "Upper end of the scale. Used only if 'max_type' is given and is not "
                 "'max'; always set it then. With 'max_type: formula', it is a text "
-                "such as '=$B$1'."
+                "such as '=$B$1'. In a section with 'log2: true', it applies to the "
+                "transformed values."
             ),
             "example": {"max_type": "percentile", "max_value": 99},
         },
@@ -646,7 +651,9 @@ SETTINGS_SCHEMA: dict[str, dict[str, Any]] = {
         "meta": {
             "description": (
                 "If true, the table columns that no section selects are written as a "
-                "hidden group at the end of the sheet."
+                "hidden group at the end of the sheet. They keep their names as "
+                "headers and get the format named 'header' and the width of the "
+                "setting 'column_width', but no number format and no supheader."
             )
         },
     },
@@ -860,7 +867,11 @@ TAG_SECTION_SCHEMA: dict[str, dict] = {
         "default": False,
         "meta": {
             "description": (
-                "If true, the text that matches 'tag' is removed from the headers."
+                "If true, exactly the text that matches 'tag' is removed from the "
+                "headers, then surrounding spaces. To select by the rest of the name "
+                "without removing it, use a lookahead, for example "
+                r"'^Expression (?=.+_\d+$)' for samples that end with a number, or "
+                "list the names in 'labels'."
             )
         },
     },
@@ -886,7 +897,9 @@ LABEL_TAG_SECTION_SCHEMA: dict[str, dict] = {
             "description": (
                 "Regular expression for the constant part of the column names. A "
                 "column is selected if the rest of its name, without surrounding "
-                "spaces and dots, is one of the 'labels'."
+                "spaces and dots, is one of the 'labels'. A lookahead still "
+                "excludes columns: '^Events.(?!total)' never finds the label 'total "
+                "lysate'."
             )
         },
     },
@@ -906,7 +919,11 @@ LABEL_TAG_SECTION_SCHEMA: dict[str, dict] = {
         "default": False,
         "meta": {
             "description": (
-                "If true, the text that matches 'tag' is removed from the headers."
+                "If true, exactly the text that matches 'tag' is removed from the "
+                "headers, then surrounding spaces. To select by the rest of the name "
+                "without removing it, use a lookahead, for example "
+                r"'^Expression (?=.+_\d+$)' for samples that end with a number, or "
+                "list the names in 'labels'."
             )
         },
     },
@@ -943,7 +960,10 @@ COMPARISON_SECTION_SCHEMA: dict[str, dict] = {
             "description": (
                 "Comparison types: the parts of the column names other than the "
                 "compared conditions, for example 'P-value'. Each comparison is "
-                "written as its own group, with its columns in this order."
+                "written as its own group, with its columns in this order. "
+                "Groups that have the first type come first, in the order of the "
+                "table, then those that only have a later one. If all have every "
+                "type, they are in the order of the table."
             )
         },
     },

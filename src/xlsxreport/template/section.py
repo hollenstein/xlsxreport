@@ -18,6 +18,15 @@ __all__ = ["SectionCategory", "TemplateSection"]
 class TemplateSection(MutableMapping[str, Any]):
     """Representation of a table section.
 
+    The kind of a section, its `category`, follows from its selecting parameters:
+
+    - `columns`: a standard section, which selects columns by name.
+    - `tag`: a tag section, which selects columns with a regular expression.
+    - `tag` and `labels`: a label tag section, which selects like a tag section, but
+      only the columns whose remaining name is one of the labels.
+    - `tag` and `columns`: a comparison section, which writes one group of columns for
+      each comparison of two conditions.
+
     A section can be edited like a dictionary. Each change is checked, and a change that
     would make the section invalid raises a `TemplateError` and leaves the section
     unchanged. Changing the selecting parameters `columns`, `tag` or `labels` can change

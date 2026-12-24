@@ -17,9 +17,16 @@ _AREA_TITLES = {
     "formats": "Common format properties",
     "conditional_formats": "Common conditional format parameters",
 }
-_AREA_DOCS = {
-    "formats": "https://xlsxwriter.readthedocs.io/format.html",
+_AREA_NOTES = {
+    "sections": """\
+The kind of a section follows from the parameters that select its columns:
+  columns          standard section: columns with these names
+  tag              tag section: columns that match a regular expression
+  tag and labels   label tag section: as a tag section, but only these labels
+  tag and columns  comparison section: one group of columns per comparison""",
+    "formats": "For all others, see https://xlsxwriter.readthedocs.io/format.html",
     "conditional_formats": (
+        "For all others, see "
         "https://xlsxwriter.readthedocs.io/working_with_conditional_formats.html"
     ),
 }
@@ -73,8 +80,8 @@ all are shown.
             continue
         if parameter is None:
             echo(f"{title} (in '{area}'):")
-            if area in _AREA_DOCS:
-                echo(f"For all others, see {_AREA_DOCS[area]}")
+            if area in _AREA_NOTES:
+                echo(_AREA_NOTES[area])
             echo()
         for param in area_params:
             echo(str(param))
