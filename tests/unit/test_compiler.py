@@ -1152,11 +1152,12 @@ class TestMatchColumns:
                 "ids": {"columns": ["Protein ID", "Gene"]},
                 "typo": {"tag": "^Itensity"},
                 "taken": {"tag": "^Gene", "column_format": {"Gen": "str"}},
+                "samples": {"tag": "^Int", "labels": ["A", "B"], "supheader": "Intensity"},
                 "stats": {"tag": " vs ", "columns": ["P", "FC"], "remove_tag": True},
             },
             settings={"write_supheader": True, "append_remaining_columns": True},
         )
-        table = pd.DataFrame(columns=["Protein IDs", "Gene", "P a vs b", "Extra"])
+        table = pd.DataFrame(columns=["Protein IDs", "Gene", "Int A", "P a vs b", "FC a vs c", "P a vs c", "Extra"])
         assert str(compiler.match_columns(table, template)).splitlines() == [
             "Section ids (standard section): 1 column",
             "  Gene -> Gene",
@@ -1165,12 +1166,40 @@ class TestMatchColumns:
             "Section taken (tag section): 0 columns (its columns are already in an earlier section)",
             "  Already in section ids: Gene",
             "  No effect: column_format of 'Gen', which is not a column of the section",
-            "Section stats (comparison section): 1 column",
-            "  P a vs b -> P, supheader 'a vs b'",
+            "Section samples (label tag section): 1 column",
+            "  Supheader 'Intensity':",
+            "    Int A -> Int A",
+            "  Not in the table: B",
+            "Section stats (comparison section): 3 columns",
+            "  Supheader 'a vs b':",
+            "    P a vs b -> P",
+            "  Supheader 'a vs c':",
+            "    P a vs c -> P",
+            "    FC a vs c -> FC",
             "  Not in the table: FC (comparison 'a vs b')",
-            "Empty sections: 2 of 4: 'typo', 'taken'",
+            "Template columns not in the table: 3",
+            "  Section ids: 'Protein ID'",
+            "  Section samples: 'B'",
+            "  Section stats, comparison 'a vs b': 'FC'",
+            "Empty sections: 2 of 5: 'typo', 'taken'",
             "Not in any section: 2 table columns, appended as hidden columns: 'Protein IDs', 'Extra'",
         ]
+
+    def test_text_has_no_line_for_missing_columns_if_none_is_missing(self):
+        match = compiler.match_columns(pd.DataFrame(columns=["A"]), TableTemplate(sections={"S": {"columns": ["A"]}}))
+        assert "not in the table" not in str(match)
+
+    def test_missing_columns_are_all_named(self):
+        names = [f"Missing {i}" for i in range(6)]
+        match = compiler.match_columns(pd.DataFrame(columns=["A"]), TableTemplate(sections={"S": {"columns": names}}))
+        text = compiler.format_missing_columns(match)
+        assert all(repr(name) in text for name in names)
+
+    @pytest.mark.parametrize("count, is_shortened", [(5, False), (6, True)])
+    def test_text_says_where_the_shortened_unused_columns_are(self, count, is_shortened):
+        table = pd.DataFrame(columns=["A", *(f"Extra {i}" for i in range(count))])
+        match = compiler.match_columns(table, TableTemplate(sections={"S": {"columns": ["A"]}}))
+        assert ("`unused_columns`" in str(match)) is is_shortened
 
     @pytest.mark.parametrize(
         "section, reason",

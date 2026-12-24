@@ -13,7 +13,11 @@ from cyclopts import Parameter, validators
 from cyclopts.types import ExistingFile
 
 from xlsxreport import TableTemplate, write_report
-from xlsxreport.compiler import TableMatch, format_empty_sections
+from xlsxreport.compiler import (
+    TableMatch,
+    format_empty_sections,
+    format_missing_columns,
+)
 from xlsxreport.exceptions import TemplateError, TemplateWarning
 from xlsxreport.scripts._app import (
     PATH_STYLE,
@@ -259,6 +263,9 @@ def _format_summary(table_match: TableMatch) -> str:
         f"Not found: {format_count(unmatched_count, 'template column')}. "
         f"{usage}: {format_count(unused_count, 'table column')}."
     )
+    missing_columns = format_missing_columns(table_match)
+    if missing_columns:
+        summary += f"\n{missing_columns}"
     empty_sections = format_empty_sections(table_match)
     if empty_sections:
         summary += (

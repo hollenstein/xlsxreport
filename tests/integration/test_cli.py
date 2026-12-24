@@ -367,6 +367,7 @@ class TestCompileCommand:
         summary = "Matched 2 sections with 2 columns. Not found: 3 template columns."
         lines = result.stdout.splitlines()
         assert f"{summary} Not written: 1 table column." in lines
+        assert lines[-3:-1] == ["  Section ids: 'Missing'", "  Section empty: 'Gone1', 'Gone2'"]
         assert lines[-1].startswith("Empty sections: 1 of 3: 'empty'.")
 
         with small_template.open("a", encoding="utf-8") as file:

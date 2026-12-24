@@ -9,6 +9,7 @@ from collections.abc import Collection, Hashable, Iterable, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
 from difflib import get_close_matches
+from itertools import groupby
 from typing import Any, Protocol, cast
 
 import numpy as np
@@ -45,6 +46,7 @@ NAN_REPLACEMENT_SYMBOL = ""
 WHITESPACE_CHARS = " ."
 # High enough that "Protein name" is not suggested for "Protein Length".
 SIMILAR_COLUMN_CUTOFF = 0.75
+MAX_LISTED_NAMES = 5
 
 
 class AbstractTableTemplate(Protocol):
@@ -236,9 +238,12 @@ class SectionMatch:
         if not self.matched:
             title += f" ({self._explain_empty()})"
         lines = [title]
-        for column in self.matched:
-            supheader = f", supheader {column.supheader!r}" if column.supheader else ""
-            lines.append(f"  {column.name} -> {column.header}{supheader}")
+        for supheader, columns in groupby(self.matched, lambda c: c.supheader):
+            indent = "  "
+            if supheader:
+                lines.append(f"  Supheader {supheader!r}:")
+                indent = "    "
+            lines.extend(f"{indent}{c.name} -> {c.header}" for c in columns)
         for column in self.unmatched:
             details = ""
             if column.comparison:
@@ -332,11 +337,11 @@ class TableMatch:
                 else "not written"
             )
             unused += f", {usage}: {_join_names(self.unused_columns)}"
+        if count > MAX_LISTED_NAMES:
+            unused += " (all in `unused_columns`, on the command line with `--json`)"
         lines = [str(section) for section in self.sections]
-        empty_sections = format_empty_sections(self)
-        if empty_sections:
-            lines.append(empty_sections)
-        return "\n".join([*lines, unused])
+        summaries = [format_missing_columns(self), format_empty_sections(self), unused]
+        return "\n".join([*lines, *filter(None, summaries)])
 
     def _repr_pretty_(self, printer, cycle: bool) -> None:
         """Show the readable text in IPython and Jupyter notebooks."""
@@ -703,6 +708,32 @@ def match_columns(table: pd.DataFrame, template: TableTemplate) -> TableMatch:
         unused_columns=tuple(c for c in table.columns if c not in used_columns),
         unused_columns_appended=bool(template.settings["append_remaining_columns"]),
     )
+
+
+def format_missing_columns(table_match: TableMatch) -> str:
+    """Return lines that name all template columns that are not in the table.
+
+    Args:
+        table_match: The match of a template with a table.
+
+    Returns:
+        A line with the number of missing columns and labels, followed by one line with
+        their names for each section, or for each comparison of a comparison section.
+        An empty text if none is missing.
+    """
+    count = 0
+    lines = []
+    for section in table_match.sections:
+        for comparison, group in groupby(section.unmatched, lambda c: c.comparison):
+            names = [column.name for column in group]
+            count += len(names)
+            origin = f"Section {section.name}"
+            if comparison:
+                origin += f", comparison {comparison!r}"
+            lines.append(f"  {origin}: {_join_names(names, limit=len(names))}")
+    if not lines:
+        return ""
+    return "\n".join([f"Template columns not in the table: {count}", *lines])
 
 
 def format_empty_sections(table_match: TableMatch) -> str:
@@ -1597,7 +1628,7 @@ def _check_timezones(
         )
 
 
-def _join_names(names: Sequence, limit: int = 5) -> str:
+def _join_names(names: Sequence, limit: int = MAX_LISTED_NAMES) -> str:
     """Join the reprs of the first `limit` names, followed by the number of others."""
     joined = ", ".join(repr(name) for name in names[:limit])
     if len(names) > limit:
