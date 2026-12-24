@@ -306,6 +306,22 @@ class TableMatch:
     unused_columns: tuple[str, ...]
     unused_columns_appended: bool
 
+    @property
+    def is_complete(self) -> bool:
+        """True if the table has everything that the template lists.
+
+        The match is complete if no section has an entry in `unmatched`, and if every
+        section has at least one column in `matched` or `taken`. Table columns that no
+        section writes do not count.
+
+        A tag section selects all columns that its `tag` matches. A missing sample is
+        therefore found only if the section lists the samples in `labels`.
+        """
+        return not (
+            any(section.unmatched for section in self.sections)
+            or _find_sections_without_columns(self)
+        )
+
     def section(self, name: str) -> SectionMatch:
         """Return the match of the template section with the given name.
 
@@ -752,6 +768,29 @@ def format_empty_sections(table_match: TableMatch) -> str:
         return ""
     names = _join_names(empty, limit=len(empty))
     return f"Empty sections: {len(empty)} of {len(sections)}: {names}"
+
+
+def format_incomplete_match(table_match: TableMatch) -> str:
+    """Return lines that name everything that makes a match incomplete.
+
+    Args:
+        table_match: The match of a template with a table.
+
+    Returns:
+        The lines of `format_missing_columns`, followed by the sections that select no
+        column and the reason for each. In contrast to `format_empty_sections`, does not
+        name sections whose columns are already in an earlier section. An empty text if
+        `table_match.is_complete` is True.
+    """
+    lines = []
+    missing_columns = format_missing_columns(table_match)
+    if missing_columns:
+        lines.append(missing_columns)
+    sections = _find_sections_without_columns(table_match)
+    if sections:
+        lines.append(f"Sections without a column in the table: {len(sections)}")
+        lines.extend(f"  Section {s.name}: {s._explain_empty()}" for s in sections)
+    return "\n".join(lines)
 
 
 def explain_empty_report(
@@ -1550,6 +1589,11 @@ def _find_unmatched_columns(
             if name not in found
         ]
     return []
+
+
+def _find_sections_without_columns(table_match: TableMatch) -> list[SectionMatch]:
+    """Return the sections that select no column, not even one of an earlier section."""
+    return [s for s in table_match.sections if not s.matched and not s.taken]
 
 
 def _find_unused_keys(

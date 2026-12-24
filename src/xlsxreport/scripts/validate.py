@@ -10,7 +10,7 @@ from cyclopts import CycloptsError, Parameter
 from cyclopts.types import ExistingFile
 
 from xlsxreport import TableTemplate, check_template, match_columns
-from xlsxreport.compiler import TableMatch
+from xlsxreport.compiler import TableMatch, format_incomplete_match
 from xlsxreport.exceptions import TemplateWarning
 from xlsxreport.scripts._app import (
     PATH_STYLE,
@@ -36,6 +36,7 @@ def validate_command(
     *,
     table: ExistingFile | None = None,
     sep: Annotated[str | None, Parameter(name=["-s", "--sep"])] = None,
+    require_all: bool = False,
     strict: bool = False,
     as_json: Annotated[bool, Parameter(name="--json")] = False,
 ) -> int:
@@ -57,6 +58,11 @@ no section writes is shortened, use --json to get all of them.
 warnings. Use --strict in scripts: a template that matches no column of the table \
 is only a warning here, but 'xlsxreport compile' writes no report for it.
 
+    With --require-all, also exits with 1 if a template column or label is not in \
+the table, or if a section matches no column. Columns that an earlier section \
+already writes count as found. A tag section without 'labels' matches whatever is \
+there, so a missing sample is only found if the template lists it in 'labels'.
+
     With --json, the output is an object with two keys:
 
       issues       list of the errors and warnings of the template
@@ -76,6 +82,8 @@ is only a warning here, but 'xlsxreport compile' writes no report for it.
       unused_columns           list of the table columns that no section writes
       unused_columns_appended  true if they are appended as hidden columns, \
 false if they are not written
+      is_complete              true if nothing is missing that --require-all \
+requires
       warnings                 list of warnings about the fit, as text
 
     Each object in "sections" has the keys:
@@ -105,11 +113,15 @@ name of the earlier section. Each object in "unused_keys" has the keys \
 its column names are used.
         sep: Delimiter of the table file, only allowed with --table. By default \
 ',' for a file ending in '.csv', otherwise \\t.
+        require_all: Exit with 1 if the table lacks a column of the template, \
+only allowed with --table.
         strict: Exit with 1 on warnings as well.
         as_json: Print the result as JSON.
     """
     if sep is not None and table is None:
         raise CycloptsError(msg="--sep can only be used together with --table.")
+    if require_all and table is None:
+        raise CycloptsError(msg="--require-all can only be used together with --table.")
     template_path = resolve_template_path(template)
     with handle_template_read_errors(template_path):
         issues = check_template(template_path)
@@ -119,6 +131,9 @@ its column names are used.
     if table is not None and not has_errors:
         table_match = _match_table(table, sep, template_path)
 
+    is_incomplete = (
+        require_all and table_match is not None and not table_match.is_complete
+    )
     has_warnings = bool(issues or (table_match and get_match_warnings(table_match)))
 
     if as_json:
@@ -132,9 +147,12 @@ its column names are used.
             echo("The table was not compared, because the template has errors.")
         elif not has_errors:
             echo("Use --table TABLE to check how the template fits a table.")
+        if is_incomplete and table_match is not None:
+            echo("The table does not have everything that --require-all demands.")
+            echo(format_incomplete_match(table_match))
         if strict and not has_errors and has_warnings:
             echo("Warnings count as errors with --strict.")
-    return int(has_errors or (strict and has_warnings))
+    return int(has_errors or is_incomplete or (strict and has_warnings))
 
 
 def _match_table(

@@ -12,10 +12,11 @@ import xlsxwriter.exceptions  # type: ignore
 from cyclopts import Parameter, validators
 from cyclopts.types import ExistingFile
 
-from xlsxreport import TableTemplate, write_report
+from xlsxreport import TableTemplate, match_columns, write_report
 from xlsxreport.compiler import (
     TableMatch,
     format_empty_sections,
+    format_incomplete_match,
     format_missing_columns,
 )
 from xlsxreport.exceptions import TemplateError, TemplateWarning
@@ -51,6 +52,7 @@ def compile_excel_command(
     nrows: Annotated[
         int | None, Parameter(name="--nrows", validator=validators.Number(gte=1))
     ] = None,
+    require_all: bool = False,
     reveal: Annotated[bool, Parameter(name=["-r", "--reveal"])] = False,
     as_json: Annotated[bool, Parameter(name="--json")] = False,
 ) -> None:
@@ -63,6 +65,12 @@ and finally the default templates bundled with the package.
     If no section of the template matches a column of the table, no report is \
 written. A template without sections is only accepted with the setting \
 'append_remaining_columns: true'.
+
+    With --require-all, no report is written and the command exits with 1 if a \
+template column or label is not in the table, or if a section matches no column. \
+Columns that an earlier section already writes count as found. A tag section \
+without 'labels' matches whatever is there, so a missing sample is only found if \
+the template lists it in 'labels'.
 
     Columns with identifiers such as 007, 2310009E13 or whole numbers with more \
 than 15 digits are read as text. Values such as NA, None, null and empty fields are \
@@ -97,6 +105,7 @@ ending in '.csv', otherwise \\t.
 the preview is written next to `INFILE` with its file extension replaced by \
 '.preview.xlsx'. Colour scales use only those rows, and problems in later rows \
 stay hidden.
+        require_all: Write no report if the table lacks a column of the template.
         reveal: Open the compiled Excel report file in the default application.
         as_json: Print the result as JSON.
     """
@@ -117,7 +126,12 @@ stay hidden.
 
     with _record_warnings() as warning_messages:
         table_match, row_count = _compile_report(
-            infile, template_path, report_path, sep=sep, nrows=nrows
+            infile,
+            template_path,
+            report_path,
+            sep=sep,
+            nrows=nrows,
+            require_all=require_all,
         )
 
     if as_json:
@@ -146,6 +160,7 @@ def _compile_report(
     *,
     sep: str | None,
     nrows: int | None,
+    require_all: bool,
 ) -> tuple[TableMatch, int]:
     """Write the report and return the match and the number of table rows."""
     with handle_template_read_errors(template_path):
@@ -157,6 +172,17 @@ def _compile_report(
     table = read_table(infile, sep, nrows=nrows)
 
     try:
+        if require_all:
+            table_match = match_columns(table, table_template)
+            # If no section matches, `write_report` raises a more helpful error.
+            any_section_matched = any(s.matched for s in table_match.sections)
+            if any_section_matched and not table_match.is_complete:
+                raise CommandError(
+                    f"No report was written, because the table {format_path(infile)} "
+                    "does not have everything that the template "
+                    f"{format_path(template_path)} lists, as --require-all demands.\n"
+                    f"{format_incomplete_match(table_match)}"
+                )
         with _ignore_repeated_template_warnings():
             table_match = write_report(
                 table, table_template, report_path, tab_name="Report"

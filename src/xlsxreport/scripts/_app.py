@@ -124,6 +124,7 @@ def table_match_to_dict(table_match: TableMatch) -> dict[str, object]:
         "sections": table_match.sections,
         "unused_columns": table_match.unused_columns,
         "unused_columns_appended": table_match.unused_columns_appended,
+        "is_complete": table_match.is_complete,
         "warnings": get_match_warnings(table_match),
     }
 

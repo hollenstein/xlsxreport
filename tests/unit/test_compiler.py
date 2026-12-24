@@ -1189,6 +1189,33 @@ class TestMatchColumns:
         match = compiler.match_columns(pd.DataFrame(columns=["A"]), TableTemplate(sections={"S": {"columns": ["A"]}}))
         assert "not in the table" not in str(match)
 
+    @pytest.mark.parametrize(
+        "section, columns, missing",
+        [
+            ({"columns": ["ID", "Gone"]}, [], "'Gone'"),
+            ({"tag": "^Int", "labels": ["A", "B"]}, ["Int A"], "'B'"),
+            ({"tag": " vs ", "columns": ["P", "FC"]}, ["P a vs b", "FC a vs b", "P a vs c"], "'a vs c': 'FC'"),
+            ({"tag": "^Gone"}, [], "'^Gone'"),
+            ({"columns": ["ID"]}, ["Unused"], None),
+            ({"tag": "^ID"}, [], None),
+        ],
+    )
+    def test_match_is_complete_if_every_section_finds_all_its_columns(self, section, columns, missing):
+        template = TableTemplate(sections={"First": {"columns": ["ID"]}, "Second": section, "Last": {"tag": "^ID"}})
+        match = compiler.match_columns(pd.DataFrame(columns=["ID", *columns]), template)
+        assert match.is_complete is (missing is None)
+        text = compiler.format_incomplete_match(match)
+        assert (missing or "") in text
+        assert ("Second" in text) is (missing is not None)
+        assert "Last" not in text
+
+    def test_incomplete_match_names_missing_columns_and_empty_sections(self):
+        template = TableTemplate(sections={"ids": {"columns": ["ID", "Gone"]}, "typo": {"tag": "^Itensity"}})
+        match = compiler.match_columns(pd.DataFrame(columns=["ID"]), template)
+        text = compiler.format_incomplete_match(match)
+        assert "'Gone'" in text
+        assert "'^Itensity'" in text
+
     def test_missing_columns_are_all_named(self):
         names = [f"Missing {i}" for i in range(6)]
         match = compiler.match_columns(pd.DataFrame(columns=["A"]), TableTemplate(sections={"S": {"columns": names}}))

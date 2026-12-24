@@ -37,7 +37,16 @@ def write_report(
 
     Columns of the template that the table does not have are skipped without a warning.
     Print the returned match to see them, or call `match_columns` to see them without
-    writing a report.
+    writing a report. To write a report only if no template column is missing, check
+    the match first:
+
+    ```python
+    match = match_columns(table, template)
+    if match.is_complete:
+        write_report(table, template, "report.xlsx")
+    else:
+        print(match)
+    ```
 
     The report file is written only if the whole report could be created; after an
     error, no file is written.
