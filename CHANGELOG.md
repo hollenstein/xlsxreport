@@ -17,7 +17,7 @@
 - `xlsxreport validate --json` prints the errors and warnings of the template, and the match with the table, as JSON.
 - `xlsxreport compile --nrows N` compiles a quick preview from the first `N` rows. Without `-o`, the preview is written to `<name>.preview.xlsx` instead of `<name>.report.xlsx`.
 - `xlsxreport compile` prints a short summary after writing the report: the number of matched sections, matched columns, missing template columns, and table columns that no section uses, which are appended as hidden columns or not written. It also names the sections without columns.
-- `xlsxreport compile --json` prints the path and the number of rows of the report, and the match with the table as in `xlsxreport validate --table TABLE --json`, as JSON.
+- `xlsxreport compile --json` prints the path and the number of rows of the report, the match with the table as in `xlsxreport validate --table TABLE --json`, and all warnings, as JSON. The warnings are also printed to stderr.
 - `xlsxreport reference [PARAMETER]` shows the settings and section parameters that a template can have, with their types, defaults and descriptions. It also describes the common properties of `formats` and `conditional_formats` with their allowed values and an example, the special format names `header` and `supheader`, and the supported types of conditional formats, such as `data_bar`. With `--json`, it prints them as JSON. `xlsxreport.template_reference()` returns the same as a list of `TemplateParameter`s (in `xlsxreport.reference`).
 - `xlsxreport --version` prints the installed version.
 - `python -m xlsxreport` runs the command line interface.

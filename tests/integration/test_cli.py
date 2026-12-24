@@ -233,6 +233,49 @@ class TestCompileCommand:
         assert "unknown" in lines[0]
         assert "missing" in lines[1]
 
+    @pytest.mark.filterwarnings("default::UserWarning")
+    @pytest.mark.parametrize(
+        "formats",
+        [
+            "formats: {used: {colr: red}}",
+            "conditional_formats: {used: {type: 2_color_scale, colr: red}}",
+            "conditional_formats: {used: {type: icon_set}}",
+        ],
+        ids=["format", "conditional format", "icon_set without icon_style"],
+    )
+    def test_template_warning_is_reported_once(self, run_cli, tmp_path, formats):
+        (tmp_path / "table.csv").write_text("ID\n1\n", encoding="utf-8")
+        param = "conditional_format" if formats.startswith("conditional") else "format"
+        template = tmp_path / "template.yaml"
+        template.write_text(f"sections: {{ids: {{columns: [ID], {param}: used}}}}\n{formats}\n", encoding="utf-8")
+        result = run_cli("compile", tmp_path / "table.csv", template, "--json")
+        assert result.exit_code == 0, result.stderr
+        messages = json.loads(result.stdout)["warnings"]
+        assert len(messages) == 1
+        assert "conditional_format()" not in messages[0]
+        assert result.stderr == f"Warning: {messages[0]}\n"
+
+    @pytest.mark.filterwarnings("default::UserWarning")
+    def test_warning_that_only_occurs_while_writing_is_reported(self, run_cli, tmp_path):
+        (tmp_path / "table.csv").write_text("X A,A X\n1,2\n", encoding="utf-8")
+        template = tmp_path / "template.yaml"
+        template.write_text("sections: {values: {tag: X, remove_tag: true}}\n", encoding="utf-8")
+        result = run_cli("compile", tmp_path / "table.csv", template, "--json")
+        assert result.exit_code == 0, result.stderr
+        messages = json.loads(result.stdout)["warnings"]
+        assert len(messages) == 1
+        assert "header" in messages[0]
+        assert result.stderr == f"Warning: {messages[0]}\n"
+
+    @pytest.mark.filterwarnings("default::UserWarning")
+    def test_warnings_are_printed_if_no_report_is_written(self, run_cli, table, tmp_path):
+        template = tmp_path / "template.yaml"
+        template.write_text("sections: {ids: {columns: [Gone]}}\nsettings: {unknown: 1}\n", encoding="utf-8")
+        result = run_cli("compile", table, template, "--json")
+        assert (result.exit_code, result.stdout) == (1, "")
+        assert result.stderr.startswith("Warning: ")
+        assert "unknown" in result.stderr.splitlines()[0]
+
     def test_no_report_file_is_written_when_writing_the_report_fails(self, run_cli, tmp_path):
         long_table = tmp_path / "table.tsv"
         pd.DataFrame({"Protein ID": ["a" * 32_768]}).to_csv(long_table, sep="\t", index=False)
@@ -345,6 +388,7 @@ class TestCompileCommand:
         assert json.loads(result.stdout) == {
             "report": {"path": report_path.as_posix(), "rows": rows, "preview": bool(options)},
             "table_match": validated["table_match"],
+            "warnings": [],
         }
 
     def test_finds_template_by_name_in_the_appdir(self, run_cli, table, appdir, monkeypatch):

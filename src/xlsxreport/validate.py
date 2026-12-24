@@ -971,10 +971,12 @@ def _test_conditional_format(
                     f"and prevents writing the report: {error}",
                 )
             ]
+    # The name of the xlsxwriter method means nothing to the author of a template.
     return [
         (
             IssueLevel.WARNING,
-            f"The conditional format {name!r}: {warning.message}",
+            f"The conditional format {name!r}: "
+            + str(warning.message).replace(" in conditional_format()", ""),
         )
         for warning in caught
         if issubclass(warning.category, UserWarning)

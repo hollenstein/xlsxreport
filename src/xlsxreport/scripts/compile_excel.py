@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import pathlib
-from typing import Annotated
+import warnings
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Annotated, Any
 
 import xlsxwriter.exceptions  # type: ignore
 from cyclopts import Parameter, validators
@@ -11,7 +14,7 @@ from cyclopts.types import ExistingFile
 
 from xlsxreport import TableTemplate, write_report
 from xlsxreport.compiler import TableMatch, format_empty_sections
-from xlsxreport.exceptions import TemplateError
+from xlsxreport.exceptions import TemplateError, TemplateWarning
 from xlsxreport.scripts._app import (
     PATH_STYLE,
     CommandError,
@@ -62,10 +65,11 @@ than 15 digits are read as text. Values such as NA, None, null and empty fields 
 read as missing values, also in text columns, and are empty cells in \
 the report.
 
-    With --json, the output is an object with two keys:
+    With --json, the output is an object with three keys:
 
       report       object that describes the written report file
       table_match  how the template fits the table
+      warnings     list of all warnings, as text. They are also printed to stderr
 
     The object "report" has the keys:
 
@@ -107,6 +111,39 @@ stay hidden.
         echo("Template file: ", (format_path(template_path), PATH_STYLE))
         echo("Report file:   ", (format_path(report_path), PATH_STYLE))
 
+    with _record_warnings() as warning_messages:
+        table_match, row_count = _compile_report(
+            infile, template_path, report_path, sep=sep, nrows=nrows
+        )
+
+    if as_json:
+        report = {
+            "path": format_path(report_path),
+            "rows": row_count,
+            "preview": nrows is not None,
+        }
+        echo_json(
+            {
+                "report": report,
+                "table_match": table_match_to_dict(table_match),
+                "warnings": warning_messages,
+            }
+        )
+    else:
+        echo(_format_summary(table_match))
+    if reveal:
+        reveal_path(report_path, note="Report was written to")
+
+
+def _compile_report(
+    infile: pathlib.Path,
+    template_path: str,
+    report_path: str,
+    *,
+    sep: str | None,
+    nrows: int | None,
+) -> tuple[TableMatch, int]:
+    """Write the report and return the match and the number of table rows."""
     with handle_template_read_errors(template_path):
         try:
             table_template = TableTemplate.load(template_path)
@@ -116,9 +153,10 @@ stay hidden.
     table = read_table(infile, sep, nrows=nrows)
 
     try:
-        table_match = write_report(
-            table, table_template, report_path, tab_name="Report"
-        )
+        with _ignore_repeated_template_warnings():
+            table_match = write_report(
+                table, table_template, report_path, tab_name="Report"
+            )
     except xlsxwriter.exceptions.FileCreateError as error:
         cause = error.args[0] if error.args else error
         reason = getattr(cause, "strerror", None) or str(cause)
@@ -153,18 +191,40 @@ stay hidden.
             f"The report could not be created from {format_path(infile)} with the "
             f"template {format_path(template_path)}: {_format_error_with_notes(error)}"
         ) from error
+    return table_match, len(table)
 
-    if as_json:
-        report = {
-            "path": format_path(report_path),
-            "rows": len(table),
-            "preview": nrows is not None,
-        }
-        echo_json({"report": report, "table_match": table_match_to_dict(table_match)})
-    else:
-        echo(_format_summary(table_match))
-    if reveal:
-        reveal_path(report_path, note="Report was written to")
+
+@contextmanager
+def _record_warnings() -> Iterator[list[str]]:
+    """Yield a list that collects the text of each warning shown in the block.
+
+    The warnings are still shown when they occur, so none is lost if the block fails.
+    """
+    messages: list[str] = []
+    with warnings.catch_warnings():  # restores `showwarning` afterwards
+        show_warning = warnings.showwarning
+
+        def record_and_show(message: Warning | str, *args: Any, **kwargs: Any) -> None:
+            messages.append(str(message))
+            show_warning(message, *args, **kwargs)
+
+        warnings.showwarning = record_and_show
+        yield messages
+
+
+@contextmanager
+def _ignore_repeated_template_warnings() -> Iterator[None]:
+    """Ignore the warnings about formats that loading the template has already given.
+
+    Only valid for a template that was not edited after loading. Other warnings that
+    occur while writing, such as repeated headers, are not ignored.
+    """
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", module=r"xlsxwriter\.")
+        warnings.filterwarnings(
+            "ignore", "Invalid xlsxwriter format description", TemplateWarning
+        )
+        yield
 
 
 def _get_report_output_path(
