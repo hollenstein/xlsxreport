@@ -35,7 +35,7 @@ commented-out examples of the four section types. With --from, copies an \
 existing template given by filename (searched in the user template directory and \
 bundled templates) or file path.
 
-    Comments in the source template are preserved.
+    Comments and line endings of the source template are preserved.
 
     Args:
         from_: Path or filename of an existing template to copy instead of the \
@@ -65,9 +65,10 @@ current directory.
         )
 
     with handle_template_read_errors(source):
-        content = source.read_text(encoding="utf-8")
+        content = source.read_bytes()
+        content.decode("utf-8")  # Rejects a source that is not UTF-8
     try:
-        target.write_text(content, encoding="utf-8", newline="")
+        target.write_bytes(content)
     except OSError as error:
         raise CommandError(
             f"Could not write template to {format_path(target)}: {error}"

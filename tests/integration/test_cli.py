@@ -885,26 +885,35 @@ class TestInitCommand:
         assert "starter_template.yaml" not in names
 
     @pytest.mark.parametrize("source_kind", ["bundled", "user", "path"])
-    def test_from_copies_template_and_preserves_comments(self, run_cli, tmp_path, appdir, monkeypatch, source_kind):
+    def test_from_copies_template_byte_for_byte(self, run_cli, tmp_path, appdir, monkeypatch, source_kind):
         monkeypatch.chdir(tmp_path)
         if source_kind == "bundled":
             arg: str | Path = "maxquant.yaml"
-            expected = (BUNDLED_TEMPLATE_DIR / "maxquant.yaml").read_text(encoding="utf-8")
+            expected = (BUNDLED_TEMPLATE_DIR / "maxquant.yaml").read_bytes()
         elif source_kind == "user":
             appdir.mkdir()
             user_file = appdir / "mine.yaml"
-            user_file.write_text("# user comment\nsections: {}\n", encoding="utf-8")
+            expected = b"# user comment\nsections: {}\n"
+            user_file.write_bytes(expected)
             arg = "mine.yaml"
-            expected = "# user comment\nsections: {}\n"
         else:
             source_file = tmp_path / "source.yaml"
-            source_file.write_text("# local comment\nsections: {}\n", encoding="utf-8")
+            expected = b"# local comment\r\nsections: {}\r\n"
+            source_file.write_bytes(expected)
             arg = source_file
-            expected = "# local comment\nsections: {}\n"
 
         result = run_cli("init", "--from", arg)
         assert result.exit_code == 0, result.stderr
-        assert (tmp_path / "template.yaml").read_text(encoding="utf-8") == expected
+        assert (tmp_path / "template.yaml").read_bytes() == expected
+
+    def test_from_rejects_source_that_is_not_utf8(self, run_cli, tmp_path):
+        source = tmp_path / "source.yaml"
+        source.write_bytes("# Größe\nsections: {}\n".encode("cp1252"))
+        target = tmp_path / "template.yaml"
+        result = run_cli("init", "--from", source, "-o", target)
+        assert result.exit_code == 1
+        assert "UTF-8" in result.stderr
+        assert not target.exists()
 
     def test_outfile_writes_to_given_path(self, run_cli, tmp_path):
         target = tmp_path / "custom.yaml"
