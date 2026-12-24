@@ -49,7 +49,7 @@ def write_report(
     ```
 
     The report file is written only if the whole report could be created; after an
-    error, no file is written.
+    error, no file is written. An existing file at `path` is replaced.
 
     Args:
         table: The table to write to the report.
@@ -346,6 +346,10 @@ class ReportBuilder:
         `'columns'` to `'all_columns'`: because it already has `'tag'`, adding
         `'columns'` turns it into a comparison section and drops the other columns.
 
+        The header row is not frozen, so it scrolls with the table. To freeze it
+        together with the first column, set `template.settings['freeze_cols'] = 1` in
+        the returned template.
+
         The table is not copied either, but used when the report is built, so changes
         made to it before that take effect.
 
@@ -428,7 +432,8 @@ class ReportBuilder:
           `xlsxwriter.Workbook` of the report and the
           `xlsxwriter.worksheet.Worksheet` of the tab.
 
-        For example, a writer for a tab with lines of text:
+        For example, a writer for a tab with lines of text. The column is wide, and
+        longer lines are wrapped, so that whole sentences can be read:
 
         ```python
         class TextWriter:
@@ -437,9 +442,11 @@ class ReportBuilder:
 
             def write(self, workbook, worksheet):
                 bold = workbook.add_format({"bold": True})
+                wrap = workbook.add_format({"text_wrap": True})
+                worksheet.set_column_pixels(0, 0, 600)
                 worksheet.write_string(0, 0, "Notes", bold)
                 for row, line in enumerate(self.lines, start=1):
-                    worksheet.write_string(row, 0, line)
+                    worksheet.write_string(row, 0, line, wrap)
 
         with ReportBuilder("report.xlsx") as builder:
             builder.add_tab_writer(TextWriter(["Two samples failed."]), "Notes")

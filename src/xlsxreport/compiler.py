@@ -1,4 +1,10 @@
-"""Contains functions for compiling table sections from a table template and a table."""
+"""Match of a template with a table, and the classes that describe it.
+
+`xlsxreport.match_columns` returns a `TableMatch`, which contains one `SectionMatch` for
+each section of the template. The other public classes describe the entries of a
+`SectionMatch`: single columns, and column names in a parameter that have no effect. The
+functions that compile the sections for a report are internal.
+"""
 
 from __future__ import annotations
 
@@ -216,6 +222,10 @@ class SectionMatch:
             columns of all groups of a comparison section are listed together.
         unmatched: Entries of the section for which the table has no column. A
             comparison section has one entry for each comparison that lacks a column.
+            Always empty for a tag section, because it lists no columns. To find a
+            section of any kind that has no columns, check
+            `not section.matched and not section.taken`. `TableMatch.is_complete`
+            checks this for all sections.
         taken: Columns that the section selects but does not write, because an earlier
             section already writes them. Always empty if the setting
             `remove_duplicate_columns` is False.

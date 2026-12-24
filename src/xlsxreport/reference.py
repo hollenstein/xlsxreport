@@ -1,7 +1,6 @@
 """Reference of the parameters that a table template can have.
 
-Main API functions:
-- template_reference() -> list[TemplateParameter]
+`xlsxreport.template_reference` returns the parameters as `TemplateParameter`s.
 """
 
 from __future__ import annotations

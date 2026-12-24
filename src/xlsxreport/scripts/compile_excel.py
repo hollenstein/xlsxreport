@@ -62,6 +62,9 @@ def compile_excel_command(
 filepath. If no file is found, the xlsxreport appdata directory is searched, \
 and finally the default templates bundled with the package.
 
+    An existing report file is replaced. The folder of the report file must exist, \
+because it is not created.
+
     If no section of the template matches a column of the table, no report is \
 written. A template without sections is only accepted with the setting \
 'append_remaining_columns: true'.
@@ -75,7 +78,8 @@ the template lists it in 'labels'.
     Columns with identifiers such as 007, 2310009E13 or whole numbers with more \
 than 15 digits are read as text. Values such as NA, None, null and empty fields are \
 read as missing values, also in text columns, and are empty cells in \
-the report.
+the report. Dates and numbers with a decimal comma are read as text, so number \
+formats have no effect on them.
 
     With --json, the output is an object with three keys:
 
@@ -91,6 +95,16 @@ the report.
 
     The object "table_match" has the same keys as in the output of 'xlsxreport \
 validate --table TABLE --json', which 'xlsxreport validate --help' describes.
+
+    The exit code is:
+
+      0  the report was written
+      1  the command failed, for example because of an error in the template
+      2  the command line has to change, for example an unknown option
+
+    A table, template or output folder that does not exist also gives exit code 2.
+
+    Errors are printed to stderr as text, also with --json.
 
     Args:
         infile: Path to the input tabular file.

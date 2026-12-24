@@ -1,4 +1,4 @@
-"""Commands to list, add and locate table template files."""
+"""Commands to list and add table template files, and to print their directory."""
 
 from __future__ import annotations
 
@@ -27,10 +27,13 @@ from xlsxreport.validate import IssueLevel
 templates_app = App(
     name="templates",
     help=(
-        "List, add and locate table template files.\n\n"
+        "List and add table template files, and print their directory.\n\n"
         "A template can be used by its filename if it is in the user template "
         "directory or bundled with XlsxReport. A user template replaces a bundled "
-        "template with the same filename."
+        "template with the same filename.\n\n"
+        "The user template directory belongs to one user account. Other accounts on "
+        "the same computer do not see its templates, but can use a template by its "
+        "file path."
     ),
 )
 
@@ -133,8 +136,12 @@ def dir_command(
 ) -> None:
     """Print the user template directory.
 
-    Templates in this directory can be used by filename. With --reveal, creates the \
-directory if it does not exist and opens it in the file explorer.
+    Templates in this directory can be used by filename. The directory belongs to one \
+user account, so other accounts on the same computer do not see its templates.
+
+    The path is printed even if the directory does not exist yet. 'xlsxreport \
+templates add' creates the directory when it adds a template. With --reveal, creates \
+the directory if it does not exist and opens it in the file explorer.
 
     Args:
         reveal: Create the directory if missing and open it in the file explorer.
