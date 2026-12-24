@@ -24,6 +24,15 @@ def issues_at(issues: list[TemplateIssue], level: IssueLevel, path: tuple) -> li
     return [issue.message for issue in issues if issue.level is level and issue.path == path]
 
 
+class TestTemplateIssue:
+    @pytest.mark.parametrize(
+        "path, text",
+        [(("sections", "A", "columns", 0), "ERROR sections.A.columns.0: Wrong."), ((), "ERROR Wrong.")],
+    )
+    def test_str_shows_level_path_and_message(self, path, text):
+        assert str(TemplateIssue(ERROR, path, "Wrong.")) == text
+
+
 class TestCheckTemplate:
     def test_valid_template_has_no_issues(self):
         document = {

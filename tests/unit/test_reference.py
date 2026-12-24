@@ -4,6 +4,7 @@ import pytest
 import yaml
 
 from xlsxreport import template_reference
+from xlsxreport.reference import TemplateParameter
 from xlsxreport.schemas import (
     CONDITIONAL_FORMAT_PARAMETERS,
     CONDITIONAL_FORMAT_TYPES,
@@ -13,6 +14,12 @@ from xlsxreport.schemas import (
     SECTION_KIND_NAMES,
     SPECIAL_FORMATS,
 )
+
+
+class TestTemplateParameter:
+    def test_str_shows_scope_type_usage_and_description(self):
+        param = TemplateParameter("width", "settings", (), "number", False, 64, "Width in pixels.")
+        assert str(param) == "width (setting)\n  number, default: 64\n  Width in pixels."
 
 
 class TestTemplateReference:

@@ -28,6 +28,8 @@ __all__ = ["TemplateParameter"]
 class TemplateParameter:
     """Description of one parameter of a table template.
 
+    `print()` shows the parameter as readable text, and so does a notebook.
+
     Attributes:
         name: Name of the parameter. In the area `'formats'`, also a format name with a
             special meaning, such as `'header'`. In the area `'conditional_formats'`,
@@ -53,6 +55,39 @@ class TemplateParameter:
     required: bool
     default: str | float | bool | None
     description: str
+
+    def __str__(self) -> str:
+        """Return the text that `xlsxreport reference` shows for the parameter."""
+        if self.required:
+            usage = "required"
+        elif self.default is None:
+            usage = "optional"
+        else:
+            usage = f"default: {json.dumps(self.default)}"
+        return "\n".join(
+            [
+                f"{self.name} ({self._describe_scope()})",
+                f"  {self.type}, {usage}",
+                f"  {self.description}",
+            ]
+        )
+
+    def _describe_scope(self) -> str:
+        if self.area == "settings":
+            return "setting"
+        if self.area == "formats":
+            is_special = self.name in SPECIAL_FORMATS
+            return "special format name" if is_special else "format property"
+        if self.area == "conditional_formats":
+            is_type = self.name in CONDITIONAL_FORMAT_TYPES
+            return f"conditional format {'type' if is_type else 'parameter'}"
+        if len(self.section_kinds) == len(SECTION_KIND_NAMES):
+            return "all sections"
+        return ", ".join(self.section_kinds)
+
+    def _repr_pretty_(self, printer, cycle: bool) -> None:
+        """Show the readable text in IPython and Jupyter notebooks."""
+        printer.text(str(self))
 
 
 def template_reference() -> list[TemplateParameter]:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from difflib import get_close_matches
 from typing import Annotated
 
@@ -10,11 +9,6 @@ from cyclopts import CycloptsError, Parameter
 
 from xlsxreport import template_reference
 from xlsxreport.reference import TemplateParameter
-from xlsxreport.schemas import (
-    CONDITIONAL_FORMAT_TYPES,
-    SECTION_KIND_NAMES,
-    SPECIAL_FORMATS,
-)
 from xlsxreport.scripts._app import echo, echo_json
 
 _AREA_TITLES = {
@@ -83,7 +77,8 @@ all are shown.
                 echo(f"For all others, see {_AREA_DOCS[area]}")
             echo()
         for param in area_params:
-            _echo_param(param)
+            echo(str(param))
+            echo()
 
 
 def _select_params(
@@ -100,28 +95,3 @@ def _select_params(
             )
         )
     return selected
-
-
-def _echo_param(param: TemplateParameter) -> None:
-    if param.area == "settings":
-        scope = "setting"
-    elif param.area == "formats":
-        is_special = param.name in SPECIAL_FORMATS
-        scope = "special format name" if is_special else "format property"
-    elif param.area == "conditional_formats":
-        is_type = param.name in CONDITIONAL_FORMAT_TYPES
-        scope = f"conditional format {'type' if is_type else 'parameter'}"
-    elif len(param.section_kinds) == len(SECTION_KIND_NAMES):
-        scope = "all sections"
-    else:
-        scope = ", ".join(param.section_kinds)
-    if param.required:
-        usage = "required"
-    elif param.default is None:
-        usage = "optional"
-    else:
-        usage = f"default: {json.dumps(param.default)}"
-    echo(f"{param.name} ({scope})")
-    echo(f"  {param.type}, {usage}")
-    echo(f"  {param.description}")
-    echo()

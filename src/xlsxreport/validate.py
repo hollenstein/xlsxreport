@@ -57,6 +57,8 @@ class IssueLevel(Enum):
 class TemplateIssue:
     """A problem found in a table template.
 
+    `print()` shows the issue as readable text, and so does a notebook.
+
     Attributes:
         level: `IssueLevel.ERROR` for a problem that makes the template invalid,
             `IssueLevel.WARNING` for a problem that is probably not what the author
@@ -70,6 +72,14 @@ class TemplateIssue:
     level: IssueLevel
     path: tuple[Hashable, ...]
     message: str
+
+    def __str__(self) -> str:
+        """Return the level, the path and the message in one line."""
+        return f"{self.level.name} {_describe_issue(self)}"
+
+    def _repr_pretty_(self, printer, cycle: bool) -> None:
+        """Show the readable text in IPython and Jupyter notebooks."""
+        printer.text(str(self))
 
 
 # MAIN API FUNCTIONS
