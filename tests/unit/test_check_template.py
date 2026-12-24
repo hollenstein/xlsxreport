@@ -432,7 +432,7 @@ class TestCheckTemplateFile:
         "text, fragment",
         [
             ("sections: [unclosed", "Invalid YAML at line 1"),
-            ("sections:\n  A: b: c\n", "in this line or in a line above: A: b: c"),
+            ("sections:\n  A: b: c\n", "in this line or in a line above: `A: b: c`"),
             ("a: 1\n---\nb: 2\n", "expected a single document in the stream"),
             ("- a\n- b\n", "must be a mapping"),
             ("", "but it is empty"),
@@ -441,6 +441,21 @@ class TestCheckTemplateFile:
     def test_reports_error_for_unreadable_or_non_mapping_file(self, tmp_path, text, fragment):
         issues = check_template(write_template(tmp_path, text))
         assert any(issue.level is ERROR and fragment in issue.message for issue in issues), issues
+
+    def test_syntax_error_names_location_and_line_before_parser_message(self, tmp_path):
+        text = "sections:\n  A:\n    width: 3\n     format: x\n"
+        [issue] = check_template(write_template(tmp_path, text))
+        parts = ["line 4", "wrong indentation", "format: x", "mapping values are not allowed", "not checked"]
+        positions = [issue.message.find(part) for part in parts]
+        assert -1 not in positions
+        assert positions == sorted(positions)
+
+    def test_syntax_error_shortens_long_line(self, tmp_path):
+        text = "\t".join(f"Column {number}" for number in range(500)) + "\n"
+        [issue] = check_template(write_template(tmp_path, text))
+        assert "Column 0" in issue.message
+        assert "Column 499" not in issue.message
+        assert len(issue.message) < 500
 
     @pytest.mark.parametrize(
         "text, path, fragment",

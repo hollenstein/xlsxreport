@@ -492,6 +492,7 @@ def _flatten_cerberus_errors(errors: dict, field: tuple = ()):
 
 
 _MERGE_KEY_TAG = "tag:yaml.org,2002:merge"
+_MAX_QUOTED_LINE_LENGTH = 80
 _SELECTING_PARAMS = ("columns", "tag", "labels")
 _RENAMEDMAIN_SECTIONS = {"groups": "sections", "args": "settings"}
 _RENAMED_SECTION_PARAMS = {"hide_section": "hidden"}
@@ -531,15 +532,21 @@ def _syntax_error_issue(error: yaml.YAMLError, text: str) -> TemplateIssue:
     mark = error.problem_mark
     location = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
     reason = " ".join(part for part in (error.context, error.problem) if part)
-    message = f"Invalid YAML{location}: {reason or str(error)}."
+    details = reason or str(error)
     if isinstance(error, yaml.scanner.ScannerError | yaml.parser.ParserError):
-        message += (
-            " The usual cause is a wrong indentation or a missing bracket or quote, "
-            "in this line or in a line above"
-        )
         lines = text.splitlines()
         line = lines[mark.line].strip() if mark and mark.line < len(lines) else ""
-        message += f": {line}" if line else "."
+        if len(line) > _MAX_QUOTED_LINE_LENGTH:
+            line = f"{line[:_MAX_QUOTED_LINE_LENGTH]}..."
+        details = (
+            "The usual cause is a wrong indentation or a missing bracket or quote, "
+            f"in this line or in a line above{f': `{line}`' if line else ''}. "
+            f"Message of the YAML parser: {details}"
+        )
+    message = (
+        f"Invalid YAML{location}: {details}. The rest of the template was not checked, "
+        "so more errors may appear after this one is fixed."
+    )
     return TemplateIssue(IssueLevel.ERROR, (), message)
 
 
