@@ -626,17 +626,19 @@ class TestInspectCommand:
         result = run_cli("inspect", small_table)
         assert result.exit_code == 0, result.stderr
         protein_line, score_line = result.stdout.splitlines()[-2:]
-        assert protein_line.split()[1:] == ["no", "Protein", "ID"]
-        assert score_line.split() == ["float64", "yes", "Score"]
+        assert protein_line.split()[1:] == ["0", "Protein", "ID"]
+        assert score_line.split() == ["float64", "1", "Score"]
+        assert "Number of rows: 2" in result.stdout
         assert "secret" not in result.stdout
 
-    def test_json_holds_only_the_columns(self, run_cli, small_table):
+    def test_json_holds_only_the_rows_and_columns(self, run_cli, small_table):
         result = run_cli("inspect", small_table, "--json")
         assert result.exit_code == 0, result.stderr
         output = json.loads(result.stdout)
-        assert list(output) == ["columns"]
-        assert [list(column) for column in output["columns"]] == [["name", "dtype", "has_missing"]] * 2
-        assert output["columns"][1] == {"name": "Score", "dtype": "float64", "has_missing": True}
+        assert list(output) == ["rows", "columns"]
+        assert output["rows"] == 2
+        assert [list(column) for column in output["columns"]] == [["name", "dtype", "missing"]] * 2
+        assert output["columns"][1] == {"name": "Score", "dtype": "float64", "missing": 1}
         assert "secret" not in result.stdout
 
     @pytest.mark.parametrize(
