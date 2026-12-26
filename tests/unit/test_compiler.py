@@ -1226,7 +1226,9 @@ class TestMatchColumns:
     def test_text_says_where_the_shortened_unused_columns_are(self, count, is_shortened):
         table = pd.DataFrame(columns=["A", *(f"Extra {i}" for i in range(count))])
         match = compiler.match_columns(table, TableTemplate(sections={"S": {"columns": ["A"]}}))
-        assert ("`unused_columns`" in str(match)) is is_shortened
+        text = str(match)
+        assert ("`unused_columns`" in text) is is_shortened
+        assert "--json" not in text
 
     @pytest.mark.parametrize(
         "section, reason",

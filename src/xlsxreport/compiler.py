@@ -361,7 +361,7 @@ class TableMatch:
             )
             unused += f", {usage}: {_join_names(self.unused_columns)}"
         if count > MAX_LISTED_NAMES:
-            unused += " (all in `unused_columns`, on the command line with `--json`)"
+            unused += " (all in `unused_columns`)"
         lines = [str(section) for section in self.sections]
         summaries = [format_missing_columns(self), format_empty_sections(self), unused]
         return "\n".join([*lines, *filter(None, summaries)])

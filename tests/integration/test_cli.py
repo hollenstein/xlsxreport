@@ -517,6 +517,17 @@ class TestValidateCommandWithTable:
         assert result.stdout.endswith(f"\n{match_columns(pd.read_csv(fit_table), template)}\n")
         assert "secret" not in result.stdout
 
+    @pytest.mark.parametrize("extra_count, has_hint", [(5, False), (6, True)])
+    def test_shortened_unused_columns_hint_at_json(self, run_cli, tmp_path, extra_count, has_hint):
+        template = tmp_path / "template.yaml"
+        template.write_text("sections: {ids: {columns: [ID]}}\n", encoding="utf-8")
+        table = tmp_path / "table.csv"
+        columns = ["ID", *(f"Extra {i}" for i in range(extra_count))]
+        table.write_text(",".join(columns) + "\n", encoding="utf-8")
+        result = run_cli("validate", template, "--table", table)
+        assert result.exit_code == 0, result.stderr
+        assert ("--json" in result.stdout) is has_hint
+
     def test_empty_section_does_not_fail_with_strict(self, run_cli, tmp_path, fit_table):
         template = tmp_path / "empty.yaml"
         template.write_text("sections: {ids: {columns: [Protein ID]}, empty: {tag: ^Gone}}\n", encoding="utf-8")

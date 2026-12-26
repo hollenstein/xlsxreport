@@ -10,7 +10,7 @@ from cyclopts import CycloptsError, Parameter
 from cyclopts.types import ExistingFile
 
 from xlsxreport import TableTemplate, check_template, match_columns
-from xlsxreport.compiler import TableMatch
+from xlsxreport.compiler import MAX_LISTED_NAMES, TableMatch
 from xlsxreport.exceptions import TemplateWarning
 from xlsxreport.scripts._app import (
     PATH_STYLE,
@@ -193,3 +193,5 @@ def _echo_table_match(table: pathlib.Path, table_match: TableMatch) -> None:
     for message in get_match_warnings(table_match):
         echo_issue(IssueLevel.WARNING, "table", message)
     echo(str(table_match))
+    if len(table_match.unused_columns) > MAX_LISTED_NAMES:
+        echo('Use --json to get all of them in "unused_columns".')
