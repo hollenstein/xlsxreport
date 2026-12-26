@@ -10,7 +10,7 @@ from cyclopts import CycloptsError, Parameter
 from cyclopts.types import ExistingFile
 
 from xlsxreport import TableTemplate, check_template, match_columns
-from xlsxreport.compiler import TableMatch, format_incomplete_match
+from xlsxreport.compiler import TableMatch
 from xlsxreport.exceptions import TemplateWarning
 from xlsxreport.scripts._app import (
     PATH_STYLE,
@@ -147,9 +147,11 @@ only allowed with --table.
             echo("The table was not compared, because the template has errors.")
         elif not has_errors:
             echo("Use --table TABLE to check how the template fits a table.")
-        if is_incomplete and table_match is not None:
-            echo("The table does not have everything that --require-all demands.")
-            echo(format_incomplete_match(table_match))
+        if is_incomplete:
+            echo(
+                "The table does not have everything that --require-all demands, see "
+                "the missing columns and empty sections above."
+            )
         if strict and not has_errors and has_warnings:
             echo("Warnings count as errors with --strict.")
     return int(has_errors or is_incomplete or (strict and has_warnings))

@@ -193,7 +193,7 @@ class TestCompileCommand:
         "sections, exit_code, names_missing_column, has_sep_hint",
         [
             ("{ids: {columns: [ID]}, taken: {tag: ^ID}}", 0, False, False),
-            ("{ids: {columns: [ID, Gone]}, taken: {tag: ^ID}}", 1, True, False),
+            ("{ids: {columns: [ID, Extras]}, taken: {tag: ^ID}}", 1, True, False),
             ("{ids: {columns: [Gone]}}", 1, False, True),
         ],
         ids=["complete", "missing column", "no match"],
@@ -207,7 +207,7 @@ class TestCompileCommand:
         result = run_cli("compile", tmp_path / "table.csv", template, "--require-all")
         assert result.exit_code == exit_code
         assert (tmp_path / "table.report.xlsx").exists() is (exit_code == 0)
-        assert ("'Gone'" in result.stderr) is names_missing_column
+        assert ("'Extras' (did you mean 'Extra'?)" in result.stderr) is names_missing_column
         assert ("--sep" in result.stderr) is has_sep_hint
 
     def test_template_without_sections_can_append_all_columns(self, run_cli, tmp_path):
@@ -583,6 +583,7 @@ class TestValidateCommandWithTable:
         result = run_cli(*args)
         assert result.exit_code == exit_code
         assert ("--require-all" in result.stdout) is bool(exit_code)
+        assert result.stdout.count("Template columns not in the table") == exit_code
         result = run_cli(*args, "--json")
         assert result.exit_code == exit_code
         assert json.loads(result.stdout)["table_match"]["is_complete"] is not bool(exit_code)

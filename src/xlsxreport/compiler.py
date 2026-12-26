@@ -255,12 +255,9 @@ class SectionMatch:
                 indent = "    "
             lines.extend(f"{indent}{c.name} -> {c.header}" for c in columns)
         for column in self.unmatched:
-            details = ""
+            details = _format_similar_columns(column)
             if column.comparison:
                 details = f" (comparison {column.comparison!r})"
-            elif column.similar_columns:
-                similar = ", ".join(repr(name) for name in column.similar_columns)
-                details = f" (did you mean {similar}?)"
             lines.append(f"  Not in the table: {column.name}{details}")
         for column in self.taken:
             lines.append(f"  Already in section {column.section}: {column.name}")
@@ -745,18 +742,19 @@ def format_missing_columns(table_match: TableMatch) -> str:
     Returns:
         A line with the number of missing columns and labels, followed by one line with
         their names for each section, or for each comparison of a comparison section.
-        An empty text if none is missing.
+        Table columns with a similar name are suggested after a name. An empty text if
+        none is missing.
     """
     count = 0
     lines = []
     for section in table_match.sections:
         for comparison, group in groupby(section.unmatched, lambda c: c.comparison):
-            names = [column.name for column in group]
+            names = [f"{c.name!r}{_format_similar_columns(c)}" for c in group]
             count += len(names)
             origin = f"Section {section.name}"
             if comparison:
                 origin += f", comparison {comparison!r}"
-            lines.append(f"  {origin}: {_join_names(names, limit=len(names))}")
+            lines.append(f"  {origin}: {', '.join(names)}")
     if not lines:
         return ""
     return "\n".join([f"Template columns not in the table: {count}", *lines])
@@ -1680,6 +1678,14 @@ def _check_timezones(
             "`table[column] = table[column].dt.tz_localize(None)`, which keeps the "
             "local time."
         )
+
+
+def _format_similar_columns(column: UnmatchedColumn) -> str:
+    """Return the suggested table columns to append to a name, or an empty text."""
+    if not column.similar_columns:
+        return ""
+    similar = ", ".join(repr(name) for name in column.similar_columns)
+    return f" (did you mean {similar}?)"
 
 
 def _join_names(names: Sequence, limit: int = MAX_LISTED_NAMES) -> str:

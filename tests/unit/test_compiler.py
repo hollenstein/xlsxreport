@@ -1178,7 +1178,7 @@ class TestMatchColumns:
             "    FC a vs c -> FC",
             "  Not in the table: FC (comparison 'a vs b')",
             "Template columns not in the table: 3",
-            "  Section ids: 'Protein ID'",
+            "  Section ids: 'Protein ID' (did you mean 'Protein IDs'?)",
             "  Section samples: 'B'",
             "  Section stats, comparison 'a vs b': 'FC'",
             "Empty sections: 2 of 5: 'typo', 'taken'",
