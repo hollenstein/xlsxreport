@@ -977,6 +977,27 @@ class TestPrepareCompiledSections:
             compiled_sections = compiler.prepare_compiled_sections(template, table)
         assert len(compiled_sections) == 2
 
+    def test_warns_once_per_section_about_negative_values_with_log2(self):
+        template = TableTemplate(
+            sections={
+                "First": {"tag": "^A", "log2": True},
+                "Second": {"tag": "^(A|B)", "labels": ["", "1", "2"], "log2": True},
+            }
+        )
+        table = pd.DataFrame({"A": [-1.0, 2.0], "B1": [-2, 1], "B2": [np.nan, -np.inf]})
+        with pytest.warns(TemplateWarning, match="negative") as record:
+            compiler.prepare_compiled_sections(template, table)
+        first, second = [str(warning.message) for warning in record]
+        assert "'First'" in first and "'A'" in first
+        assert "'Second'" in second and "'B1', 'B2'" in second and "'A'" not in second
+
+    @pytest.mark.parametrize("log2, values", [(True, [0.0, np.nan, 4.0]), (False, [-1.0, -np.inf, 4.0])])
+    def test_zeros_and_values_without_log2_do_not_warn(self, log2, values):
+        template = TableTemplate(sections={"S1": {"tag": "^A", "log2": log2}})
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            compiler.prepare_compiled_sections(template, pd.DataFrame({"A": values}))
+
     @pytest.mark.parametrize(
         "index",
         [

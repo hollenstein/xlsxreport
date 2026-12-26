@@ -607,9 +607,10 @@ def prepare_compiled_sections(
     referenced by a template section, for each "supheader" of a template that does not
     set "write_supheader", if the template selects no columns for the report (see
     `explain_empty_report`), and if a compiled section has an empty header or the
-    same header for several of its columns, for example after `remove_tag`. Emits a
-    `UserWarning` if the table has an index with information that is not written, such
-    as a named index or a `MultiIndex`.
+    same header for several of its columns, for example after `remove_tag`. Also emits
+    one for each section with "log2" that writes columns with negative values, because
+    these values are empty in the report. Emits a `UserWarning` if the table has an
+    index with information that is not written, such as a named index or a `MultiIndex`.
 
     Args:
         table_template: The template describing how table sections should be generated.
@@ -648,6 +649,7 @@ def prepare_compiled_sections(
         warnings.warn(empty_report_reason, TemplateWarning, stacklevel=2)
     _check_timezones(table, compiled_sections)
     _warn_unclear_headers(compiled_sections)
+    _warn_negative_log2_values(table_template, compiled_sections, table)
     widen_narrow_sections(compiled_sections)
     add_section_borders(compiled_sections)
     return compiled_sections
@@ -1774,6 +1776,33 @@ def _warn_unclear_headers(compiled_sections: Iterable[CompiledSection]) -> None:
                 f"{header!r} in the report, so they can't be told apart. If the "
                 "section uses `remove_tag`, keep the tag in the headers or split the "
                 "columns into separate sections.",
+                TemplateWarning,
+                stacklevel=3,
+            )
+
+
+def _warn_negative_log2_values(
+    table_template: AbstractTableTemplate,
+    compiled_sections: Iterable[CompiledSection],
+    table: pd.DataFrame,
+) -> None:
+    """Warn about negative values that are empty in the report because of `log2`.
+
+    Raw intensities are never negative, so the values are probably log-transformed
+    already. Zeros are not reported, because they are common for missing intensities.
+    """
+    for section in compiled_sections:
+        name = section.template_section
+        if name is None or not table_template.sections[name].to_dict().get("log2"):
+            continue
+        negative = [column for column in section.data if (table[column] < 0).any()]
+        if negative:
+            subject = "column" if len(negative) == 1 else "columns"
+            warnings.warn(
+                f"The section {name!r} uses `log2`, but there are negative values in "
+                f"the {subject} {_join_names(negative)}. These values are empty in the "
+                "report. If the values are already log-transformed, set `log2: false` "
+                "in the section.",
                 TemplateWarning,
                 stacklevel=3,
             )

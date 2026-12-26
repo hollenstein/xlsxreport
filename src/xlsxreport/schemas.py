@@ -881,7 +881,9 @@ TAG_SECTION_SCHEMA: dict[str, dict] = {
         "meta": {
             "description": (
                 "If true, the values are log2-transformed. All selected columns must "
-                "be numeric, and values of 0 or less become empty cells."
+                "be numeric, and values of 0 or less become empty cells. Writing a "
+                "report with negative values gives a warning, because they are "
+                "probably already log-transformed."
             )
         },
     },
@@ -933,7 +935,9 @@ LABEL_TAG_SECTION_SCHEMA: dict[str, dict] = {
         "meta": {
             "description": (
                 "If true, the values are log2-transformed. All selected columns must "
-                "be numeric, and values of 0 or less become empty cells."
+                "be numeric, and values of 0 or less become empty cells. Writing a "
+                "report with negative values gives a warning, because they are "
+                "probably already log-transformed."
             )
         },
     },

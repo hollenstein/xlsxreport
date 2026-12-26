@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import pathlib
 import warnings
 
@@ -203,7 +204,8 @@ class TestReportBuilderTableValues:
     ):
         filepath = tmp_path / "report.xlsx"
         template = TableTemplate(sections={"Values": {"tag": "^Value", "log2": log2}})
-        with ReportBuilder(str(filepath)) as builder:
+        expected_warning = pytest.warns(TemplateWarning, match="negative") if log2 else contextlib.nullcontext()
+        with expected_warning, ReportBuilder(str(filepath)) as builder:
             builder.add_report_table(pd.DataFrame({"Value": [np.inf, -np.inf, 4.0]}), template, "Tab 1")
         cells = [row[0] for row in openpyxl.load_workbook(filepath)["Tab 1"].iter_rows(min_row=2)]
         assert [cell.value for cell in cells] == expected

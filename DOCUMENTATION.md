@@ -117,7 +117,7 @@ If True, the matched regular expression pattern of the `tag` is removed from the
   - Is optional
 
 - `log2`<br>
-Use this parameter to apply a log2 transformation to the values of all selected columns in the `tag template section`. The values are always transformed, so set `log2` to `False` for values that are already log2-transformed and write the label into the `supheader`, for example `Intensity [log2]`. The global setting parameter `log2_tag` adds a label to the headers when the `log2` parameter is used. Refer to the description of the [table template settings](#the-settings-area-of-the-table-template) for more information.
+Use this parameter to apply a log2 transformation to the values of all selected columns in the `tag template section`. The values are always transformed, so set `log2` to `False` for values that are already log2-transformed and write the label into the `supheader`, for example `Intensity [log2]`. Values of 0 or less become empty cells, and negative values give a warning when the report is written. The global setting parameter `log2_tag` adds a label to the headers when the `log2` parameter is used. Refer to the description of the [table template settings](#the-settings-area-of-the-table-template) for more information.
   - Type: `bool`
   - Default: `False`
   - Is optional
@@ -168,7 +168,7 @@ If True, the matched regular expression pattern of the `tag` is removed from the
   - Is optional
 
 - `log2`<br>
-Use this parameter to apply a log2 transformation to the values of all selected columns in the `tag template section`. The values are always transformed, so set `log2` to `False` for values that are already log2-transformed and write the label into the `supheader`, for example `Intensity [log2]`. The global setting parameter `log2_tag` adds a label to the headers when the `log2` parameter is used. Refer to the description of the [table template settings](#the-settings-area-of-the-table-template) for more information.
+Use this parameter to apply a log2 transformation to the values of all selected columns in the `tag template section`. The values are always transformed, so set `log2` to `False` for values that are already log2-transformed and write the label into the `supheader`, for example `Intensity [log2]`. Values of 0 or less become empty cells, and negative values give a warning when the report is written. The global setting parameter `log2_tag` adds a label to the headers when the `log2` parameter is used. Refer to the description of the [table template settings](#the-settings-area-of-the-table-template) for more information.
   - Type: `bool`
   - Default: `False`
   - Is optional
