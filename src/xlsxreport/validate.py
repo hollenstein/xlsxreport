@@ -142,15 +142,19 @@ def check_template_text(
         The parsed document, or None if the text is not valid YAML, and the list of
         issues found.
     """
-    loader = yaml.SafeLoader(text)
+    loader: yaml.SafeLoader | None = None
     try:
+        loader = yaml.SafeLoader(text)
         node = loader.get_single_node()
         issues = _duplicate_key_issues(node, loader)
         document = loader.construct_document(node) if node is not None else None
     except yaml.YAMLError as error:
         return None, [_syntax_error_issue(error, text)]
+    except ValueError as error:
+        return None, [_value_error_issue(error)]
     finally:
-        loader.dispose()
+        if loader is not None:
+            loader.dispose()
     return document, issues + check_template_document(
         document, section_references=section_references
     )
@@ -503,6 +507,10 @@ def _flatten_cerberus_errors(errors: dict, field: tuple = ()):
 
 _MERGE_KEY_TAG = "tag:yaml.org,2002:merge"
 _MAX_QUOTED_LINE_LENGTH = 80
+_REST_NOT_CHECKED = (
+    "The rest of the template was not checked, so more errors may appear after "
+    "this one is fixed."
+)
 _SELECTING_PARAMS = ("columns", "tag", "labels")
 _RENAMEDMAIN_SECTIONS = {"groups": "sections", "args": "settings"}
 _RENAMED_SECTION_PARAMS = {"hide_section": "hidden"}
@@ -537,6 +545,17 @@ def _describe_value(value: Any) -> str:
 
 
 def _syntax_error_issue(error: yaml.YAMLError, text: str) -> TemplateIssue:
+    if isinstance(error, yaml.reader.ReaderError):
+        before = text[: error.position]
+        line = before.count("\n") + 1
+        column = len(before) - before.rfind("\n")
+        message = (
+            f"Invalid YAML at line {line}, column {column}: the character "
+            f"U+{error.character:04X} is not allowed. It is usually invisible; "
+            "delete it or retype the line. If there are many, the file may not be a "
+            f"text file. {_REST_NOT_CHECKED}"
+        )
+        return TemplateIssue(IssueLevel.ERROR, (), message)
     if not isinstance(error, yaml.MarkedYAMLError):
         return TemplateIssue(IssueLevel.ERROR, (), f"Invalid YAML: {error}")
     mark = error.problem_mark
@@ -553,11 +572,18 @@ def _syntax_error_issue(error: yaml.YAMLError, text: str) -> TemplateIssue:
             f"in this line or in a line above{f': `{line}`' if line else ''}. "
             f"Message of the YAML parser: {details}"
         )
-    message = (
-        f"Invalid YAML{location}: {details}. The rest of the template was not checked, "
-        "so more errors may appear after this one is fixed."
-    )
+    message = f"Invalid YAML{location}: {details}. {_REST_NOT_CHECKED}"
     return TemplateIssue(IssueLevel.ERROR, (), message)
+
+
+def _value_error_issue(error: ValueError) -> TemplateIssue:
+    return TemplateIssue(
+        IssueLevel.ERROR,
+        (),
+        f"Invalid YAML: a value looks like a date or a number, but is not a valid "
+        f"one ({error}). Put quotes around values that should be text. "
+        f"{_REST_NOT_CHECKED}",
+    )
 
 
 def _duplicate_key_issues(

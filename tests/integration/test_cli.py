@@ -463,6 +463,13 @@ class TestValidateCommand:
         assert result.exit_code == 1
         assert "binary.yaml" in result.stderr
 
+    def test_unreadable_character_exits_with_1_without_traceback(self, run_cli, tmp_path):
+        bad_template = tmp_path / "broken.yaml"
+        bad_template.write_text("sections:\n  A: \x00\n", encoding="utf-8")
+        result = run_cli("validate", bad_template)
+        assert (result.exit_code, result.stderr) == (1, "")
+        assert "Invalid YAML at line 2, column 6" in result.stdout
+
     @pytest.mark.parametrize(
         "content, level, exit_code",
         [("sections: {}\n", None, 0), ("groups: {}\n", "warning", 0), ("sections: [unclosed", "error", 1)],

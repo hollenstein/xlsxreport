@@ -451,6 +451,20 @@ class TestCheckTemplateFile:
         issues = check_template(write_template(tmp_path, text))
         assert any(issue.level is ERROR and fragment in issue.message for issue in issues), issues
 
+    @pytest.mark.parametrize(
+        "text, fragments",
+        [
+            ("sections:\n  A: \x00\n", ["line 2, column 6", "U+0000", "text file"]),
+            ("sections:\n  A: 2026-02-30\n", ["date", "quotes"]),
+        ],
+        ids=["control character", "impossible date"],
+    )
+    def test_reports_unreadable_character_and_invalid_date(self, tmp_path, text, fragments):
+        [issue] = check_template(write_template(tmp_path, text))
+        assert issue.level is ERROR
+        assert issue.path == ()
+        assert all(fragment in issue.message for fragment in fragments), issue.message
+
     def test_syntax_error_names_location_and_line_before_parser_message(self, tmp_path):
         text = "sections:\n  A:\n    width: 3\n     format: x\n"
         [issue] = check_template(write_template(tmp_path, text))

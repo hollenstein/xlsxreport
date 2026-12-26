@@ -121,6 +121,8 @@ class TestTableTemplate:
         [
             '"Parser error',
             "sections: [unclosed",
+            "sections:\n  A: \x00\n",
+            "sections:\n  A: 2026-02-30\n",
             "",
             "['not a', 'dictrionary']",
             "sections: not a dictionary",
