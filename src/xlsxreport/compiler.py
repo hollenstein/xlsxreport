@@ -222,10 +222,8 @@ class SectionMatch:
             columns of all groups of a comparison section are listed together.
         unmatched: Entries of the section for which the table has no column. A
             comparison section has one entry for each comparison that lacks a column.
-            Always empty for a tag section, because it lists no columns. To find a
-            section of any kind that has no columns, check
-            `not section.matched and not section.taken`. `TableMatch.is_complete`
-            checks this for all sections.
+            Always empty for a tag section, because it lists no columns. `is_complete`
+            is False if a section of any kind has missing columns or no columns at all.
         taken: Columns that the section selects but does not write, because an earlier
             section already writes them. Always empty if the setting
             `remove_duplicate_columns` is False.
@@ -241,6 +239,18 @@ class SectionMatch:
     unmatched: tuple[UnmatchedColumn, ...]
     taken: tuple[TakenColumn, ...]
     unused_keys: tuple[UnusedKey, ...]
+
+    @property
+    def is_complete(self) -> bool:
+        """True if the section has columns in the table and none is missing.
+
+        The section is complete if `unmatched` is empty and at least one column is in
+        `matched` or `taken`.
+
+        A tag section selects all columns that its `tag` matches. A missing sample is
+        therefore found only if the section lists the samples in `labels`.
+        """
+        return not self.unmatched and bool(self.matched or self.taken)
 
     def __str__(self) -> str:
         noun = "column" if len(self.matched) == 1 else "columns"
@@ -324,10 +334,7 @@ class TableMatch:
         A tag section selects all columns that its `tag` matches. A missing sample is
         therefore found only if the section lists the samples in `labels`.
         """
-        return not (
-            any(section.unmatched for section in self.sections)
-            or _find_sections_without_columns(self)
-        )
+        return all(section.is_complete for section in self.sections)
 
     def section(self, name: str) -> SectionMatch:
         """Return the match of the template section with the given name.
@@ -794,7 +801,7 @@ def format_incomplete_match(table_match: TableMatch) -> str:
     missing_columns = format_missing_columns(table_match)
     if missing_columns:
         lines.append(missing_columns)
-    sections = _find_sections_without_columns(table_match)
+    sections = [s for s in table_match.sections if not s.matched and not s.taken]
     if sections:
         lines.append(f"Sections without a column in the table: {len(sections)}")
         lines.extend(f"  Section {s.name}: {s._explain_empty()}" for s in sections)
@@ -1597,11 +1604,6 @@ def _find_unmatched_columns(
             if name not in found
         ]
     return []
-
-
-def _find_sections_without_columns(table_match: TableMatch) -> list[SectionMatch]:
-    """Return the sections that select no column, not even one of an earlier section."""
-    return [s for s in table_match.sections if not s.matched and not s.taken]
 
 
 def _find_unused_keys(

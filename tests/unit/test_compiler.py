@@ -1204,6 +1204,9 @@ class TestMatchColumns:
         template = TableTemplate(sections={"First": {"columns": ["ID"]}, "Second": section, "Last": {"tag": "^ID"}})
         match = compiler.match_columns(pd.DataFrame(columns=["ID", *columns]), template)
         assert match.is_complete is (missing is None)
+        assert match.section("First").is_complete is True
+        assert match.section("Second").is_complete is (missing is None)
+        assert match.section("Last").is_complete is True
         text = compiler.format_incomplete_match(match)
         assert (missing or "") in text
         assert ("Second" in text) is (missing is not None)
