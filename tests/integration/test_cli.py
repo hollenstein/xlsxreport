@@ -151,7 +151,7 @@ class TestCompileCommand:
         bad_template = tmp_path / "bad.yaml"
         bad_template.write_text("sections:\n  ids:\n    columns: [Protein ID]\n    widht: 10\n", encoding="utf-8")
         result = run_cli("compile", empty_table, bad_template)
-        assert result.exit_code == 1
+        assert (result.exit_code, result.stdout) == (1, "")
         assert "widht" in result.stderr
         assert not (tmp_path / "table.report.xlsx").exists()
 
@@ -161,7 +161,7 @@ class TestCompileCommand:
         template = tmp_path / "template.yaml"
         template.write_text("sections: {all: {columns: [ID, Value A, Value B]}}\n", encoding="utf-8")
         result = run_cli("compile", wide_table, template)
-        assert result.exit_code == 1
+        assert (result.exit_code, result.stdout) == (1, "")
         assert "--sep" in result.stderr
         assert not (tmp_path / "table.report.xlsx").exists()
 
@@ -176,16 +176,17 @@ class TestCompileCommand:
             ),
             (STARTER_TEMPLATE.read_text(encoding="utf-8"), [], ["no sections"]),
             ("sections: {ids: {columns: [ID, ID]}}\n", [], ["'ID'"]),
+            ("sections: {names: {tag: ^Name, log2: true}}\n", [], ["'Name'"]),
         ],
-        ids=["wrong separator", "only remaining columns", "starter template", "column selected twice"],
+        ids=["wrong separator", "only remaining columns", "starter template", "column selected twice", "log2 of text"],
     )
     def test_template_that_does_not_fit_exits_with_1_without_report(
         self, run_cli, tmp_path, content, options, messages
     ):
-        (tmp_path / "table.csv").write_text("ID,Value\n1,2\n", encoding="utf-8")
+        (tmp_path / "table.csv").write_text("ID,Name\n1,a\n", encoding="utf-8")
         (tmp_path / "template.yaml").write_text(content, encoding="utf-8")
         result = run_cli("compile", tmp_path / "table.csv", tmp_path / "template.yaml", *options)
-        assert result.exit_code == 1
+        assert (result.exit_code, result.stdout) == (1, "")
         assert all(message in result.stderr for message in messages)
         assert not (tmp_path / "table.report.xlsx").exists()
 
@@ -207,6 +208,7 @@ class TestCompileCommand:
         result = run_cli("compile", tmp_path / "table.csv", template, "--require-all")
         assert result.exit_code == exit_code
         assert (tmp_path / "table.report.xlsx").exists() is (exit_code == 0)
+        assert bool(result.stdout) is (exit_code == 0)
         assert ("'Extras' (did you mean 'Extra'?)" in result.stderr) is names_missing_column
         assert ("--sep" in result.stderr) is has_sep_hint
 
@@ -385,8 +387,9 @@ class TestCompileCommand:
         )
         result = run_cli("compile", small_table, small_template)
         assert result.exit_code == 0, result.stderr
-        summary = "Matched 2 sections with 2 columns. Not found: 3 template columns."
+        summary = "Wrote 1 row. Matched 2 sections with 2 columns. Not found: 3 template columns."
         lines = result.stdout.splitlines()
+        assert f"Report file:   {(tmp_path / 'small.report.xlsx').as_posix()}" in lines
         assert f"{summary} Not written: 1 table column." in lines
         assert lines[-3:-1] == ["  Section ids: 'Missing'", "  Section empty: 'Gone1', 'Gone2'"]
         assert lines[-1].startswith("Empty sections: 1 of 3: 'empty'.")

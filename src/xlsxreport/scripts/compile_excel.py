@@ -15,6 +15,8 @@ from cyclopts.types import ExistingFile
 from xlsxreport import TableTemplate, match_columns, write_report
 from xlsxreport.compiler import (
     TableMatch,
+    compile_sections,
+    explain_empty_report,
     format_empty_sections,
     format_incomplete_match,
     format_missing_columns,
@@ -131,13 +133,6 @@ stay hidden.
     check_outfile_path(report_path, label="report", example="reports/table.report.xlsx")
     template_path = resolve_template_path(template)
 
-    if not as_json:
-        echo("Generating formatted Excel report:")
-        echo("----------------------------------")
-        echo("Input file:    ", (format_path(infile), PATH_STYLE))
-        echo("Template file: ", (format_path(template_path), PATH_STYLE))
-        echo("Report file:   ", (format_path(report_path), PATH_STYLE))
-
     with _record_warnings() as warning_messages:
         table_match, row_count = _compile_report(
             infile,
@@ -146,6 +141,7 @@ stay hidden.
             sep=sep,
             nrows=nrows,
             require_all=require_all,
+            show_header=not as_json,
         )
 
     if as_json:
@@ -162,7 +158,7 @@ stay hidden.
             }
         )
     else:
-        echo(_format_summary(table_match))
+        echo(_format_summary(table_match, row_count))
     if reveal:
         reveal_path(report_path, note="Report was written to")
 
@@ -175,8 +171,13 @@ def _compile_report(
     sep: str | None,
     nrows: int | None,
     require_all: bool,
+    show_header: bool,
 ) -> tuple[TableMatch, int]:
-    """Write the report and return the match and the number of table rows."""
+    """Write the report and return the match and the number of table rows.
+
+    The header is shown after all checks, but before the report is written, because
+    writing a large table takes long.
+    """
     with handle_template_read_errors(template_path):
         try:
             table_template = TableTemplate.load(template_path)
@@ -186,17 +187,23 @@ def _compile_report(
     table = read_table(infile, sep, nrows=nrows)
 
     try:
-        if require_all:
-            table_match = match_columns(table, table_template)
-            # If no section matches, `write_report` raises a more helpful error.
-            any_section_matched = any(s.matched for s in table_match.sections)
-            if any_section_matched and not table_match.is_complete:
+        table_match = match_columns(table, table_template)
+        # `write_report` raises an error for an empty report before it writes anything.
+        if not explain_empty_report(
+            len(table_match.sections),
+            any(section.matched for section in table_match.sections),
+            table_match.unused_columns_appended,
+        ):
+            if require_all and not table_match.is_complete:
                 raise CommandError(
-                    f"No report was written, because the table {format_path(infile)} "
-                    "does not have everything that the template "
-                    f"{format_path(template_path)} lists, as --require-all demands.\n"
-                    f"{format_incomplete_match(table_match)}"
+                    f"No report was written: the table {format_path(infile)} lacks "
+                    f"parts of the template {pathlib.Path(template_path).name}, which "
+                    f"--require-all demands.\n{format_incomplete_match(table_match)}"
                 )
+            # Finds problems with the values, such as text in a section with `log2`.
+            compile_sections(table_template, table)
+            if show_header:
+                _echo_header(infile, template_path, report_path)
         with _ignore_repeated_template_warnings():
             table_match = write_report(
                 table, table_template, report_path, tab_name="Report"
@@ -236,6 +243,14 @@ def _compile_report(
             f"template {format_path(template_path)}: {_format_error_with_notes(error)}"
         ) from error
     return table_match, len(table)
+
+
+def _echo_header(infile: pathlib.Path, template_path: str, report_path: str) -> None:
+    echo("Generating formatted Excel report:")
+    echo("----------------------------------")
+    echo("Input file:    ", (format_path(infile), PATH_STYLE))
+    echo("Template file: ", (format_path(template_path), PATH_STYLE))
+    echo("Report file:   ", (format_path(report_path), PATH_STYLE))
 
 
 @contextmanager
@@ -287,7 +302,7 @@ def _get_report_output_path(
     return str(infile.with_suffix(suffix))
 
 
-def _format_summary(table_match: TableMatch) -> str:
+def _format_summary(table_match: TableMatch, row_count: int) -> str:
     section_count = sum(1 for section in table_match.sections if section.matched)
     column_count = sum(len(section.matched) for section in table_match.sections)
     unmatched_count = sum(len(section.unmatched) for section in table_match.sections)
@@ -298,6 +313,7 @@ def _format_summary(table_match: TableMatch) -> str:
         else "Not written"
     )
     summary = (
+        f"Wrote {format_count(row_count, 'row')}. "
         f"Matched {format_count(section_count, 'section')} with "
         f"{format_count(column_count, 'column')}. "
         f"Not found: {format_count(unmatched_count, 'template column')}. "
