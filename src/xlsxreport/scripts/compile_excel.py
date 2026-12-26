@@ -61,7 +61,7 @@ def compile_excel_command(
     """Create a formatted Excel report from a tabular INFILE and a YAML TEMPLATE.
 
     The TEMPLATE argument is first used to look for a file with the specified \
-filepath. If no file is found, the xlsxreport appdata directory is searched, \
+filepath. If no file is found, the user template directory is searched, \
 and finally the default templates bundled with the package.
 
     An existing report file is replaced. The folder of the report file must exist, \

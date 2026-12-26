@@ -43,7 +43,7 @@ def validate_command(
     """Validate a YAML template file and print detected errors and warnings.
 
     The TEMPLATE argument is first used to look for a file with the specified \
-filepath. If no file is found, the XlsxReport appdata directory is searched, \
+filepath. If no file is found, the user template directory is searched, \
 and finally the default templates bundled with the package.
 
     With --table, also shows which columns of the table each section of the \

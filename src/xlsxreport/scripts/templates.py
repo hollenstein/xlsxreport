@@ -152,7 +152,8 @@ the directory if it does not exist and opens it in the file explorer.
             directory.mkdir(parents=True, exist_ok=True)
         except OSError as error:
             raise CommandError(
-                f"Could not create template directory {format_path(directory)}: {error}"
+                "Could not create the user template directory "
+                f"{format_path(directory)}: {error}"
             ) from error
     echo((format_path(directory), PATH_STYLE))
     if reveal:

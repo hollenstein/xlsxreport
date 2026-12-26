@@ -13,7 +13,7 @@
 - [What is XlsxReport?](#what-is-xlsxreport)
 - [Getting Started with a simple example](#getting-started-with-a-simple-example)
 - [Installation](#installation)
-    - [Setting up the application data directory](#setting-up-the-application-data-directory)
+    - [Setting up the user template directory](#setting-up-the-user-template-directory)
     - [Installation when using Anaconda](#installation-when-using-anaconda)
 - [Additional project information](#additional-project-information)
     - [Documenation](#documenation)
@@ -57,7 +57,7 @@ xlsxreport.write_report(table, template, "./examples/proteinGroups.report.xlsx")
 
 For reports with several tabs or a table of contents, use `xlsxreport.ReportBuilder`.
 
-> _**NOTE:** The `xlsxreport compile` command and the `xlsxreport.get_template_path` Python function first check if a valid file path is provided. If not, they search the application data directory and finally the default templates bundled with XlsxReport. This lets you use bundled templates right away and override or extend them in the application data directory without specifying full paths._
+> _**NOTE:** The `xlsxreport compile` command and the `xlsxreport.get_template_path` Python function first check if a valid file path is provided. If not, they search the user template directory and finally the default templates bundled with XlsxReport. This lets you use bundled templates right away and override or extend them in the user template directory without specifying full paths._
 
 
 ## Installation
@@ -77,9 +77,9 @@ pip uninstall xlsxreport
 ```
 
 
-### Setting up the application data directory
+### Setting up the user template directory
 
-The default templates bundled with XlsxReport can be used by name directly after installation. If you want to customize them or store your own templates so they can be used by name, put them in the XlsxReport folder of the local user application data directory, for example "C:/Users/user_name/AppData/Local/XlsxReport" on Windows. Templates in this directory take precedence over bundled templates with the same filename.
+The default templates bundled with XlsxReport can be used by name directly after installation. If you want to customize them or store your own templates so they can be used by name, put them in the user template directory. This is the XlsxReport folder in the application data of your user account, for example "C:/Users/user_name/AppData/Local/XlsxReport" on Windows. Templates in this directory take precedence over bundled templates with the same filename.
 
 The following command prints the path of this directory. Including the `--reveal` flag creates it if it does not exist yet and opens it in the file explorer:
 
@@ -87,7 +87,7 @@ The following command prints the path of this directory. Including the `--reveal
 xlsxreport templates dir --reveal
 ```
 
-To list the templates that can be used by name, and whether they are bundled or in the application data directory, run:
+To list the templates that can be used by name, and whether they are bundled or in the user template directory, run:
 
 ```shell
 xlsxreport templates list
@@ -105,7 +105,7 @@ To copy and customize an existing bundled or user template (for example `maxquan
 xlsxreport init --from maxquant.yaml -o my_maxquant.yaml
 ```
 
-To add a template file to the application data directory so it can be used by name, run:
+To add a template file to the user template directory so it can be used by name, run:
 
 ```shell
 xlsxreport templates add my_template.yaml

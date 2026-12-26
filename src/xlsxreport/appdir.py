@@ -2,7 +2,7 @@
 
 `xlsxreport.list_templates` returns the templates that can be used by name as
 `TemplateFile`s, and `xlsxreport.get_template_path` returns the path of one template.
-Templates are found in the user app data directory and among the default templates that
+Templates are found in the user template directory and among the default templates that
 are bundled with the package.
 """
 
@@ -31,7 +31,7 @@ class TemplateFile:
     Attributes:
         name: Filename of the template, used to refer to it by name.
         path: Path to the template file.
-        source: `'user'` for a template in the user app data directory, `'bundled'`
+        source: `'user'` for a template in the user template directory, `'bundled'`
             for a default template bundled with the package.
         overrides_bundled: True if a user template has the same filename as a
             bundled template and is used instead of it. Defaults to False.
@@ -44,12 +44,12 @@ class TemplateFile:
 
 
 def locate_appdir() -> str:
-    """Returns the path to the user specific app data directory."""
+    """Returns the path to the user template directory."""
     return platformdirs.user_data_dir(appname=APPNAME, appauthor=False)
 
 
 def get_appdir_templates() -> list[str]:
-    """Returns a list of template filenames located in the user app data directory."""
+    """Returns a list of template filenames located in the user template directory."""
     templates = []
     templates.extend([fn.name for fn in pathlib.Path(locate_appdir()).glob("*.yaml")])
     templates.extend([fn.name for fn in pathlib.Path(locate_appdir()).glob("*.yml")])
@@ -57,7 +57,7 @@ def get_appdir_templates() -> list[str]:
 
 
 def setup_appdir(overwrite_templates: bool = False) -> None:
-    """Creates a user specific app data directory and copies default template files.
+    """Creates the user template directory and copies default template files.
 
     Args:
         overwrite_templates: If True, existing template files will be overwritten.
@@ -74,12 +74,12 @@ def get_template_path(template: str | os.PathLike[str]) -> str:
     Searches for `template` in this order:
 
     1. As an existing file path.
-    2. By filename in the user app data directory.
+    2. By filename in the user template directory.
     3. By filename in the default templates bundled with the package.
 
     Args:
-        template: Path to a template file or filename of a template in the app
-            directory or bundled with the package.
+        template: Path to a template file or filename of a template in the user
+            template directory or bundled with the package.
 
     Returns:
         Path to the template file.
@@ -161,7 +161,7 @@ def list_templates() -> list[TemplateFile]:
     `'maxquant.yaml'`. Pass `TemplateFile.name` to `get_template_path`, or load the file
     directly with `TableTemplate.load(template.path)`.
 
-    Lists the templates in the user app data directory and the default templates
+    Lists the templates in the user template directory and the default templates
     bundled with the package. A user template replaces a bundled template with the
     same name, as in `get_template_path`, so each name is listed once.
 
