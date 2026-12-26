@@ -279,15 +279,30 @@ class TestCompileCommand:
         assert result.stderr == f"Warning: {messages[0]}\n"
 
     @pytest.mark.filterwarnings("default::UserWarning")
-    def test_warning_that_only_occurs_while_writing_is_reported(self, run_cli, tmp_path):
-        (tmp_path / "table.csv").write_text("X A,A X\n1,2\n", encoding="utf-8")
+    @pytest.mark.parametrize(
+        "table_text, template_text, message",
+        [
+            ("X A,A X\n1,2\n", "sections: {values: {tag: X, remove_tag: true}}\n", "header"),
+            (
+                'X\n"1,5"\n"2,5"\n',
+                "sections: {values: {tag: X, conditional_format: scale}}\n"
+                "conditional_formats: {scale: {type: 2_color_scale}}\n",
+                "decimal comma",
+            ),
+        ],
+        ids=["repeated header", "decimal commas"],
+    )
+    def test_warning_that_only_occurs_while_writing_is_reported(
+        self, run_cli, tmp_path, table_text, template_text, message
+    ):
+        (tmp_path / "table.csv").write_text(table_text, encoding="utf-8")
         template = tmp_path / "template.yaml"
-        template.write_text("sections: {values: {tag: X, remove_tag: true}}\n", encoding="utf-8")
+        template.write_text(template_text, encoding="utf-8")
         result = run_cli("compile", tmp_path / "table.csv", template, "--json")
         assert result.exit_code == 0, result.stderr
         messages = json.loads(result.stdout)["warnings"]
         assert len(messages) == 1
-        assert "header" in messages[0]
+        assert message in messages[0]
         assert result.stderr == f"Warning: {messages[0]}\n"
 
     @pytest.mark.filterwarnings("default::UserWarning")

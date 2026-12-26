@@ -26,6 +26,7 @@ from xlsxreport.schemas import (
     COLUMN_MAPPING_PARAMS,
     DEFAULT_SETTINGS,
     SECTION_KIND_NAMES,
+    SUPPORTED_CONDITIONAL_FORMAT_TYPES,
 )
 from xlsxreport.template import SectionCategory, TableTemplate
 from xlsxreport.template.template import require_table_template
@@ -609,8 +610,12 @@ def prepare_compiled_sections(
     `explain_empty_report`), and if a compiled section has an empty header or the
     same header for several of its columns, for example after `remove_tag`. Also emits
     one for each section with "log2" that writes columns with negative values, because
-    these values are empty in the report. Emits a `UserWarning` if the table has an
-    index with information that is not written, such as a named index or a `MultiIndex`.
+    these values are empty in the report, and for each section that applies a
+    conditional format to columns with only text, because it has no effect there. For a
+    standard section, only "column_conditional_format" is checked, because the columns
+    of such a section often mix names and numbers. Emits a `UserWarning` if the table
+    has an index with information that is not written, such as a named index or a
+    `MultiIndex`.
 
     Args:
         table_template: The template describing how table sections should be generated.
@@ -650,6 +655,7 @@ def prepare_compiled_sections(
     _check_timezones(table, compiled_sections)
     _warn_unclear_headers(compiled_sections)
     _warn_negative_log2_values(table_template, compiled_sections, table)
+    _warn_conditional_formats_on_text(table_template, compiled_sections)
     widen_narrow_sections(compiled_sections)
     add_section_borders(compiled_sections)
     return compiled_sections
@@ -1806,6 +1812,53 @@ def _warn_negative_log2_values(
                 TemplateWarning,
                 stacklevel=3,
             )
+
+
+def _warn_conditional_formats_on_text(
+    table_template: AbstractTableTemplate, compiled_sections: Iterable[CompiledSection]
+) -> None:
+    """Warn about columns with a conditional format whose values are all text.
+
+    The supported conditional formats only have an effect on numbers. The
+    `conditional_format` of a standard section is not considered, because such a
+    section often mixes names and numbers.
+    """
+    # The groups of a comparison section share one warning and can share columns.
+    text_columns: dict[str, dict[Hashable, None]] = {}
+    for section in compiled_sections:
+        name = section.template_section
+        if name is None:
+            continue
+        is_standard = table_template.sections[name].category == SectionCategory.STANDARD
+        section_format = {} if is_standard else section.section_conditional_format
+        for column in section.data:
+            formats = (section.column_conditional_formats[column], section_format)
+            if any(
+                conditional_format.get("type") in SUPPORTED_CONDITIONAL_FORMAT_TYPES
+                for conditional_format in formats
+            ) and _has_only_text(section.data[column]):
+                text_columns.setdefault(name, {})[column] = None
+    for name, columns in text_columns.items():
+        subject = "column" if len(columns) == 1 else "columns"
+        warnings.warn(
+            f"The section {name!r} applies a conditional format to the {subject} "
+            f"{_join_names(list(columns))}, but all values are text, so it has no "
+            "effect. Typical causes are numbers with a decimal comma, such as '1,5', "
+            "or an entry such as 'n.d.' among the numbers. Convert the values to "
+            "numbers before writing the report.",
+            TemplateWarning,
+            stacklevel=3,
+        )
+
+
+def _has_only_text(values: Iterable) -> bool:
+    """Return True if there are non-empty values and all of them are text."""
+    has_text = False
+    for value in values:
+        if not isinstance(value, str):
+            return False
+        has_text = has_text or value != NAN_REPLACEMENT_SYMBOL
+    return has_text
 
 
 _CATEGORY_COMPILER_MAP: dict[SectionCategory, type[SectionCompiler]] = {

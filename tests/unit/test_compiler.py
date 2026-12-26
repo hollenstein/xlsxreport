@@ -999,6 +999,55 @@ class TestPrepareCompiledSections:
             compiler.prepare_compiled_sections(template, pd.DataFrame({"A": values}))
 
     @pytest.mark.parametrize(
+        "section, text_columns",
+        [
+            ({"tag": "^A", "conditional_format": "scale"}, ["A x vs y", "A x vs z"]),
+            ({"tag": "^A", "column_conditional_format": {"A x vs y": "scale"}}, ["A x vs y"]),
+            ({"tag": "^A", "labels": ["x vs y"], "conditional_format": "scale"}, ["A x vs y"]),
+            ({"columns": ["A x vs y"], "column_conditional_format": {"A x vs y": "scale"}}, ["A x vs y"]),
+            ({"tag": " vs ", "columns": ["A", "B"], "conditional_format": "scale"}, ["A x vs y", "A x vs z"]),
+            ({"tag": " vs ", "columns": ["A"], "column_conditional_format": {"A": "scale"}}, ["A x vs y", "A x vs z"]),
+        ],
+    )
+    def test_warns_once_per_section_about_conditional_formats_on_text(self, section, text_columns):
+        template = TableTemplate(sections={"S1": section}, conditional_formats={"scale": {"type": "2_color_scale"}})
+        table = pd.DataFrame(
+            {"A x vs y": ["1,5", None], "A x vs z": ["n.d.", "2"], "B x vs y": [1, 2], "B x vs z": [1, 2]}
+        )
+        with pytest.warns(TemplateWarning, match="'S1'.*text") as record:
+            compiler.prepare_compiled_sections(template, table)
+        assert len(record) == 1
+        assert f" {', '.join(map(repr, text_columns))}, but" in str(record[0].message)
+
+    @pytest.mark.parametrize(
+        "section, values",
+        [
+            ({"columns": ["A"], "conditional_format": "scale"}, ["Name", "Name"]),
+            ({"tag": "^A"}, ["1,5", "2,5"]),
+            ({"tag": "^A", "conditional_format": "scale"}, ["n.d.", 1.5]),
+            ({"tag": "^A", "conditional_format": "scale"}, pd.to_datetime(["2026-01-01", None])),
+            ({"tag": "^A", "conditional_format": "scale"}, [True, False]),
+            ({"tag": "^A", "conditional_format": "scale"}, [None, ""]),
+        ],
+        ids=["standard section", "no conditional format", "mixed", "dates", "booleans", "empty"],
+    )
+    def test_conditional_formats_that_can_have_an_effect_do_not_warn(self, section, values):
+        template = TableTemplate(sections={"S1": section}, conditional_formats={"scale": {"type": "2_color_scale"}})
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            compiler.prepare_compiled_sections(template, pd.DataFrame({"A": values}))
+
+    def test_unsupported_conditional_format_on_text_does_not_warn_again(self):
+        with pytest.warns(TemplateWarning):
+            template = TableTemplate(
+                sections={"S1": {"tag": "^A", "conditional_format": "rule"}},
+                conditional_formats={"rule": {"type": "duplicate"}},
+            )
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            compiler.prepare_compiled_sections(template, pd.DataFrame({"A": ["x", "y"]}))
+
+    @pytest.mark.parametrize(
         "index",
         [
             pd.Index([1, 2], name="ID"),
