@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import pathlib
 import warnings
+import zipfile
 
 import numpy as np
 import openpyxl
@@ -36,6 +37,13 @@ class TestReportBuilderContextManager:
             builder.add_table(table, "Tab 1")
             builder.add_table(table, "Tab 2")
         assert openpyxl.load_workbook(filepath).sheetnames == ["Tab 1", "Tab 2"]
+
+    def test_report_can_exceed_the_zip_size_limit(self, tmp_path, table, monkeypatch):
+        filepath = tmp_path / "large.xlsx"
+        monkeypatch.setattr(zipfile, "ZIP64_LIMIT", 32768)
+        with ReportBuilder(str(filepath)) as builder:
+            builder.add_table(pd.concat([table] * 500, ignore_index=True), "Tab 1")
+        assert openpyxl.load_workbook(filepath)["Tab 1"]["B1001"].value == "b"
 
     def test_no_report_file_is_written_when_an_exception_is_raised_in_the_context(self, tmp_path, table):
         filepath = tmp_path / "report.xlsx"

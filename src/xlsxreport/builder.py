@@ -218,7 +218,7 @@ class ReportBuilder:
                 str(parent),
             )
 
-        self.workbook = xlsxwriter.Workbook(self.filepath)
+        self.workbook = xlsxwriter.Workbook(self.filepath, {"use_zip64": True})
         worksheets = {}
         for tab_name in self._tab_names:
             worksheet = self.workbook.add_worksheet(tab_name)
